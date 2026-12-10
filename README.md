@@ -1,0 +1,290 @@
+# shellsweep
+
+Lightweight web shell and exposed-file scanner for small hosting owners and VPS
+operators.
+
+`shellsweep` has two jobs:
+
+- **`hunt`** walks a local web root and scores every file for web shell
+  indicators: dangerous calls, user input flowing into them, obfuscation,
+  unexpected locations, disguised filenames, and polyglot media.
+- **`exposed`** requests a catalogue of sensitive paths on a domain and checks
+  the response body, not just the status code.
+
+It is read-only. `hunt` never deletes, quarantines, or rewrites a file, and
+`exposed` only sends `GET` requests.
+
+> **Use `exposed` only on domains you own or have written permission to test.**
+> Scanning third-party sites may be illegal where you live. The command prints
+> this warning on every run.
+
+## Why another scanner
+
+Small sites get compromised through an uploaded PHP file with an innocent name,
+not through a sophisticated zero-day. The usual advice is "run a big malware
+scanner", which is often too heavy for a 1 GB VPS or a shared hosting account.
+`shellsweep` is a single Python package with one dependency (PyYAML), starts in
+well under a second, and reports the reasons behind a score so you can judge the
+context instead of trusting a binary verdict.
+
+## Install
+
+```bash
+pipx install shellsweep
+# or
+pip install shellsweep
+```
+
+Requires Python 3.9 or newer.
+
+From a checkout:
+
+```bash
+git clone https://github.com/seraphimhub/shellsweep.git
+cd shellsweep
+pipx install .
+```
+
+## Usage
+
+### Hunt a web root
+
+```bash
+shellsweep hunt /var/www/html
+```
+
+Report only high-confidence files:
+
+```bash
+shellsweep hunt /var/www/html --min-score 60
+```
+
+Machine-readable output:
+
+```bash
+shellsweep hunt /var/www/html --json > findings.json
+shellsweep hunt /var/www/html --sarif > findings.sarif
+```
+
+`--sarif` is SARIF 2.1.0, which GitHub code scanning and most CI dashboards can
+ingest directly.
+
+Example output:
+
+```text
+LEVEL   SCORE  PATH
+------------------------------
+HIGH       87  wp-content/uploads/2024/logo.php
+              user input stored in $cmd reaches system() 2 line(s) later (+2 more)
+              access: 4 request(s) from 203.0.113.7 (4) at 10/Dec/2026:09:12:44 .. 10/Dec/2026:09:19:02
+MEDIUM     44  wp-content/cache/block.php
+              base64_decode in source (+1 more)
+
+Scan complete
+  root:     /var/www/html
+  scanned:  1842 file(s) in 0.41s
+  rules:    42 loaded
+  skipped:  17 by type, 3 by size, 2 excluded dir(s), 0 symlink(s), 0 unreadable
+  findings: 1 high  1 medium  0 low
+Access log: 4 request(s) matched flagged file(s).
+```
+
+Useful flags:
+
+| Flag | Purpose |
+| --- | --- |
+| `--min-score N` | Only report files scoring at least N (default 25). |
+| `--rules DIR` | Load your own YAML/JSON rule set instead of the bundled one. |
+| `--ext LIST` | Scan only these extensions, e.g. `php,js`. |
+| `--exclude LIST` | Extra directory names to prune. |
+| `--max-size BYTES` | Skip files larger than this (default 2 MiB). |
+| `--no-context` | Disable location, filename, permission, and magic-byte checks. |
+| `-v` | List every reason per finding, not only the strongest. |
+| `--access-log FILE` | Correlate findings with an nginx/Apache access log. |
+| `--wordpress` | Verify core files against the official checksum API. |
+| `--wp-locale LOCALE` | Locale for the checksum lookup (default `en_US`). |
+| `--baseline FILE` | Write current findings as a baseline. |
+| `--diff FILE` | Report only new or worsened findings compared with a baseline. |
+
+### Check a domain for exposed files
+
+```bash
+shellsweep exposed https://example.com
+```
+
+The checker sends one request to a random path first. If the site answers that
+with a normal-looking page (a soft 404), candidate responses that match it are
+discarded. Each remaining response must pass a content validator: `.env` needs
+`KEY=value` lines, `.git/HEAD` needs a ref, a SQL dump needs DDL, and so on.
+
+```text
+CONF          STATUS  PATH
+--------------------------
+confirmed        200  https://example.com/.env
+                    environment file with KEY=value entries
+confirmed        200  https://example.com/.git/HEAD
+                    Git HEAD reference
+likely           200  https://example.com/phpmyadmin/index.php
+                    phpMyAdmin reachable
+
+Exposure check complete
+  target:   https://example.com
+  checked:  39 path(s) in 2.14s
+  exposed:  2 confirmed  1 likely  0 possible
+```
+
+HTTP behaviour: `GET` only, a truthful `shellsweep/<version>` User-Agent, a
+per-request timeout, a global delay between requests (default 200 ms), and at
+most four workers. TLS verification is on; `--insecure` exists for lab hosts
+with self-signed certificates.
+
+Use a custom catalogue with `--paths FILE`; see `src/shellsweep/data/paths.yaml`
+for the format.
+
+## What it detects
+
+**Execution and input flow**
+
+- `eval`, `assert`, `create_function`, `preg_replace` with `/e`
+- `system`, `exec`, `shell_exec`, `passthru`, `proc_open`, `popen`, `pcntl_exec`
+- Superglobals (`$_GET`, `$_POST`, `$_REQUEST`, `$_COOKIE`, `$_FILES`,
+  `getenv()`, `php://input`) flowing into an execution sink, directly or through
+  a variable
+- Dynamic dispatch through a runtime-built function name
+
+**Obfuscation**
+
+- `base64_decode`, `gzinflate`/`gzuncompress`/`gzdecode`, `str_rot13`
+- Decoded payload handed straight to `eval`
+- `chr()` chains, long `\x` escape runs, concatenated encoded fragments
+- Variable variables (`$$name`), multiple decoders in one file
+- High-entropy blobs in long tokens
+
+**File context**
+
+- Executable code inside `uploads/`, `cache/`, `images/`, `tmp/`, and similar
+  directories
+- Disguised names: `logo.php.gif`, `shell.php.bak`, hidden dotfiles
+- World-writable code, unexpected executable bits
+- Recently modified code in an untrusted directory
+- Magic bytes versus extension, including a valid image header followed by
+  `<?php`
+
+**Signatures**
+
+- Known shell panel markers (c99, r57, b374k, WSO, and others)
+- File-manager controls, login bypass, reverse-connect primitives
+- `.htaccess`/`.user.ini` directives that execute images as PHP
+- Crypto miners and spam relay code
+
+**WordPress core (opt-in)**
+
+`--wordpress` reads `$wp_version`, fetches the official MD5 list from
+`api.wordpress.org`, and reports modified, missing, or unknown executable files
+in `wp-admin/` and `wp-includes/`. This check is factual, not heuristic.
+
+## Scoring
+
+Every signal contributes weight. The total is capped at 100:
+
+| Score | Level |
+| --- | --- |
+| 1–24 | low |
+| 25–59 | medium |
+| 60–100 | high |
+
+One rule counts once per file, no matter how many times it matches. A single
+`system()` call is a hint; a superglobal flowing into it, inside an upload
+directory, with a disguised filename, is a conviction. The report always lists
+the reasons so you can see which combination produced the score.
+
+## Adding a rule
+
+Rules are YAML files under `src/shellsweep/rules/`. Add a file or extend an
+existing one:
+
+```yaml
+version: 1
+rules:
+  - id: php.example_check
+    description: what the match means
+    type: regex
+    weight: 20
+    flags: i
+    file_types: [php, phtml, inc]
+    patterns:
+      - '\bexample_function\s*\('
+    tags: [php, example]
+```
+
+Rules are validated on load. Duplicate ids, unknown types, and invalid regular
+expressions fail with exit code 2 rather than being silently skipped. Keep
+weights conservative: a pattern that appears in ordinary frameworks should score
+low on its own.
+
+Entropy and path-glob rules are also supported (`type: entropy`, `type: path`).
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Clean, nothing at or above the threshold |
+| 1 | Findings (or exposed paths) reported |
+| 2 | Usage or runtime error |
+
+These are stable so the tool can run from cron or CI without parsing output.
+
+## Benchmarks
+
+Measured on a local corpus, not a guarantee:
+
+| Corpus | Files scanned | Detected at default threshold | False positives at default threshold |
+| --- | --- | --- | --- |
+| Public PHP web shell collections | 2035 | see below | — |
+| WordPress 6.8.2 core + bundled Akismet | 2912 | — | see below |
+
+Reproduce with:
+
+```bash
+shellsweep hunt ~/lab/samples/real --json --min-score 25
+shellsweep hunt ~/lab/clean/wordpress --json --min-score 25
+```
+
+The sample corpus is kept outside this repository. It contains real malware and
+must never be committed; the fixtures under `tests/fixtures/` are synthetic
+look-alikes that trigger the same rules without being executable.
+
+## Limitations
+
+- This is a heuristic scanner. **A clean result does not prove a site is
+  clean.** A shell written to avoid these patterns can pass, and a legitimate
+  framework can look suspicious for the wrong reasons.
+- No deobfuscation engine. Encoded payloads are flagged, not decoded and
+  analysed.
+- `exposed` checks a fixed catalogue. It cannot discover paths that are not in
+  the list, and a custom 404 page that returns a valid-looking file can still
+  fool the validators. Treat "confirmed" as strong evidence, not proof.
+- `--wordpress` needs network access to `api.wordpress.org`. Without it the rest
+  of the scan still runs.
+- Symlinks are skipped by default to avoid loops; `--follow-symlinks` opts in.
+- Files over 2 MiB are skipped unless `--max-size` raises the limit.
+
+If a finding is real, preserve evidence before deleting anything: a compromised
+site often has more than one entry point.
+
+## Development
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -e ".[dev]"
+ruff check .
+pytest
+python -m build
+```
+
+CI runs lint and tests on Python 3.9 through 3.13.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

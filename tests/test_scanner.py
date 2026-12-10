@@ -1,0 +1,228 @@
+"""Tests for the scoring pipeline and the fixture corpora.
+
+The two corpus tests are the important ones here: they assert that every
+synthetic shell is found and that no clean file crosses the default reporting
+threshold. They are the regression guard for rule tuning.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from shellsweep.hunt.heuristics import Signal
+from shellsweep.hunt.scanner import (
+    LEVEL_HIGH,
+    LEVEL_LOW,
+    LEVEL_MEDIUM,
+    SCORE_MAX,
+    Finding,
+    RuleSet,
+    combine,
+    diff_findings,
+    level_for_score,
+    load_baseline,
+    scan,
+    write_baseline,
+)
+
+DEFAULT_THRESHOLD = 25
+
+
+def test_level_boundaries() -> None:
+    assert level_for_score(0) == LEVEL_LOW
+    assert level_for_score(24) == LEVEL_LOW
+    assert level_for_score(25) == LEVEL_MEDIUM
+    assert level_for_score(59) == LEVEL_MEDIUM
+    assert level_for_score(60) == LEVEL_HIGH
+    assert level_for_score(100) == LEVEL_HIGH
+
+
+def test_combine_sums_weights() -> None:
+    score, reasons = combine(
+        [
+            Signal("a", "first", 30),
+            Signal("b", "second", 20),
+        ]
+    )
+    assert score == 50
+    assert [reason.rule_id for reason in reasons] == ["a", "b"]
+
+
+def test_combine_keeps_only_the_heaviest_instance_of_a_rule() -> None:
+    score, reasons = combine([Signal("a", "weak", 10), Signal("a", "strong", 40)])
+    assert score == 40
+    assert len(reasons) == 1
+    assert reasons[0].description == "strong"
+
+
+def test_combine_caps_at_max_score() -> None:
+    score, _ = combine(Signal(f"r{i}", "d", 40) for i in range(10))
+    assert score == SCORE_MAX
+
+
+def test_suspicious_corpus_is_detected(suspicious_dir: Path, ruleset: RuleSet) -> None:
+    """Every fixture shaped like a shell must clear the default threshold."""
+    result = scan(suspicious_dir, ruleset=ruleset, min_score=1)
+    flagged = {finding.path.replace("\\", "/") for finding in result.findings}
+    expected = {
+        "cache/block.php",
+        "uploads/2024/image.php",
+        "uploads/2024/logo.php.gif",
+        "eval_decoded.php",
+        ".htaccess",
+    }
+    assert expected <= flagged, f"missed: {expected - flagged}"
+
+
+def test_clean_corpus_has_no_default_findings(clean_dir: Path, ruleset: RuleSet) -> None:
+    """No legitimate file may cross the default reporting threshold."""
+    result = scan(clean_dir, ruleset=ruleset, min_score=DEFAULT_THRESHOLD)
+    assert result.findings == [], [finding.path for finding in result.findings]
+
+
+def test_clean_corpus_scores_stay_low(clean_dir: Path, ruleset: RuleSet) -> None:
+    result = scan(clean_dir, ruleset=ruleset, min_score=1)
+    for finding in result.findings:
+        assert finding.level == LEVEL_LOW, f"{finding.path} scored {finding.score}"
+
+
+def test_disguised_config_backup_is_only_low(
+    clean_dir: Path, suspicious_dir: Path, ruleset: RuleSet
+) -> None:
+    """A config file with a .bak suffix is untidy, not malicious."""
+    result = scan(suspicious_dir, ruleset=ruleset, min_score=1)
+    by_path = {finding.path: finding for finding in result.findings}
+    backup = by_path.get("wp-config.php.bak")
+    assert backup is not None
+    assert backup.level == LEVEL_LOW
+
+
+def test_context_checks_can_be_disabled(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"uploads/x.php": "<?php echo 1;\n"})
+    with_context = scan(root, ruleset=ruleset, min_score=1)
+    without = scan(root, ruleset=ruleset, min_score=1, enable_context=False)
+    assert with_context.findings
+    assert not without.findings
+
+
+def test_taint_flow_outranks_a_lone_dangerous_call(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree(
+        {
+            "plain.php": "<?php system($fixed_command);\n",
+            "tainted.php": "<?php system($_GET['c']);\n",
+        }
+    )
+    result = scan(root, ruleset=ruleset, min_score=1)
+    by_path = {finding.path: finding.score for finding in result.findings}
+    assert by_path["tainted.php"] > by_path["plain.php"]
+
+
+def test_min_score_filters_output(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"a.php": "<?php $x = base64_decode($y);\n"})
+    assert scan(root, ruleset=ruleset, min_score=1).findings
+    assert not scan(root, ruleset=ruleset, min_score=90).findings
+
+
+def test_findings_are_sorted_by_score_descending(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree(
+        {
+            "low.php": "<?php system($x);\n",
+            "high.php": "<?php eval(gzinflate(base64_decode($p)));\n",
+        }
+    )
+    result = scan(root, ruleset=ruleset, min_score=1)
+    scores = [finding.score for finding in result.findings]
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_scan_rejects_a_file_path(ruleset: RuleSet, tmp_path) -> None:
+    target = tmp_path / "file.php"
+    target.write_text("<?php\n", encoding="utf-8")
+    with pytest.raises(FileNotFoundError):
+        scan(target, ruleset=ruleset)
+
+
+def test_scan_counts_match_findings(suspicious_dir: Path, ruleset: RuleSet) -> None:
+    result = scan(suspicious_dir, ruleset=ruleset, min_score=1)
+    counts = result.counts
+    assert sum(counts.values()) == len(result.findings)
+
+
+def test_binary_file_content_is_not_treated_as_source(make_tree, ruleset: RuleSet) -> None:
+    """A JPEG's bytes are high entropy; that must not become a finding."""
+    import base64
+    import os
+
+    payload = base64.b64encode(os.urandom(4000)).decode()
+    root = make_tree({"assets/photo.jpg": payload})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert result.findings == []
+
+
+def test_polyglot_image_is_flagged(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"uploads/logo.png": "GIF89a<?php echo 1;\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert any(finding.path == "uploads/logo.png" for finding in result.findings)
+
+
+def test_binary_sniffing_can_be_narrowed_by_extension(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"uploads/logo.png": "GIF89a<?php echo 1;\n"})
+    result = scan(root, ruleset=ruleset, min_score=1, extensions=frozenset({"php"}))
+    assert result.findings == []
+
+
+def test_walker_skips_symlinks(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"real.php": "<?php system($_GET['a']);\n"})
+    link = root / "loop.php"
+    try:
+        link.symlink_to(root / "real.php")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks unsupported on this platform")
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert {finding.path for finding in result.findings} == {"real.php"}
+
+
+def test_walker_skips_oversized_files(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"big.php": "<?php system($_GET['a']);\n" + "x" * 5000})
+    result = scan(root, ruleset=ruleset, min_score=1, max_bytes=100)
+    assert result.findings == []
+    assert result.stats.skipped_size == 1
+
+
+def test_walker_prunes_excluded_directories(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"vendor/lib.php": "<?php system($_GET['a']);\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert result.findings == []
+
+
+def test_backup_suffix_maps_to_underlying_extension(make_tree, ruleset: RuleSet) -> None:
+    """foo.php.bak must be scanned as PHP, not skipped as an unknown type."""
+    root = make_tree({"config.php.bak": "<?php eval(gzinflate(base64_decode($p)));\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert result.findings
+
+
+def test_diff_reports_only_new_or_worse() -> None:
+    baseline = [
+        Finding("known.php", 70, LEVEL_HIGH),
+        Finding("fixed.php", 40, LEVEL_MEDIUM),
+    ]
+    current = [
+        Finding("known.php", 70, LEVEL_HIGH),
+        Finding("new.php", 80, LEVEL_HIGH),
+        Finding("fixed.php", 90, LEVEL_HIGH),
+    ]
+    changed = {finding.path for finding in diff_findings(current, baseline)}
+    assert changed == {"new.php", "fixed.php"}
+
+
+def test_baseline_round_trip(make_tree, ruleset: RuleSet, tmp_path) -> None:
+    root = make_tree({"shell.php": "<?php system($_GET['a']);\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    target = tmp_path / "baseline.json"
+    write_baseline(result, target)
+    restored = load_baseline(target)
+    assert {finding.path for finding in restored} == {finding.path for finding in result.findings}
+    assert restored[0].score == result.findings[0].score

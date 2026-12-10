@@ -1,0 +1,119 @@
+"""Tests for the heuristic primitives."""
+
+from __future__ import annotations
+
+from shellsweep.hunt import heuristics as h
+
+
+def test_entropy_of_repetitive_text_is_low() -> None:
+    assert h.shannon_entropy("aaaaaaaaaaaaaaaa") < 0.1
+
+
+def test_entropy_of_random_base64_is_high() -> None:
+    blob = "q1w2e3r4t5y6u7i8o9p0aSdFgHjKlZxCvBnMqWeRtYuIoP"
+    assert h.shannon_entropy(blob) > 4.5
+
+
+def test_max_token_entropy_ignores_prose() -> None:
+    prose = "The quick brown fox jumps over the lazy dog and keeps on running"
+    score, token = h.max_token_entropy(prose, min_length=20)
+    # No whitespace-free run reaches 20 chars, so nothing is selected.
+    assert token == ""
+    assert score == 0.0
+
+
+def test_max_token_entropy_finds_long_blob() -> None:
+    blob = "QWxscnVubmluZ3RoaXNpcybub3RhcmVhbHBheWxvYWRidXRsb29rc2xpa2VvbmU="
+    score, token = h.max_token_entropy(f"$x = '{blob}';", min_length=40)
+    assert token == blob
+    assert score > 4.0
+
+
+def test_direct_taint_flow_is_detected() -> None:
+    signals = h.detect_taint_flow("<?php system($_GET['cmd']);")
+    assert any(signal.rule_id == "heuristic.input_to_sink" for signal in signals)
+    assert signals[0].weight == 45
+
+
+def test_assigned_taint_flow_is_detected() -> None:
+    source = "<?php\n$c = $_POST['cmd'];\necho 'x';\nsystem($c);\n"
+    signals = h.detect_taint_flow(source)
+    assert any(signal.rule_id == "heuristic.taint_flow" for signal in signals)
+
+
+def test_taint_flow_not_reported_when_variable_never_reaches_sink() -> None:
+    source = "<?php\n$c = $_GET['q'];\necho htmlspecialchars($c);\n"
+    assert not h.detect_taint_flow(source)
+
+
+def test_taint_flow_window_is_bounded() -> None:
+    filler = "\n".join("echo 'noise';" for _ in range(30))
+    source = f"<?php\n$c = $_GET['a'];\n{filler}\nsystem($c);\n"
+    assert not h.detect_taint_flow(source, window=6)
+
+
+def test_eval_on_string_literal_is_detected() -> None:
+    signals = h.detect_obfuscation("<?php eval('echo 1;');")
+    assert any(signal.rule_id == "heuristic.eval_string" for signal in signals)
+
+
+def test_chr_chain_is_detected() -> None:
+    chain = "chr(104).chr(101).chr(108).chr(108).chr(111)"
+    signals = h.detect_obfuscation(f"<?php $x = {chain};")
+    assert any(signal.rule_id == "heuristic.chr_chain" for signal in signals)
+
+
+def test_hex_escape_run_is_detected() -> None:
+    payload = "\\x68\\x65\\x6c\\x6c\\x6f\\x77\\x6f\\x72\\x6c\\x64"
+    signals = h.detect_obfuscation(f'<?php $x = "{payload}";')
+    assert any(signal.rule_id == "heuristic.hex_escapes" for signal in signals)
+
+
+def test_variable_variable_is_detected() -> None:
+    signals = h.detect_obfuscation("<?php $$name = 1;")
+    assert any(signal.rule_id == "heuristic.variable_variable" for signal in signals)
+
+
+def test_dynamic_include_is_detected() -> None:
+    signals = h.detect_obfuscation("<?php include($_GET['page']);")
+    assert any(signal.rule_id == "heuristic.dynamic_include" for signal in signals)
+
+
+def test_decoder_stack_requires_two_distinct_decoders() -> None:
+    one = h.detect_obfuscation("<?php $x = base64_decode($y);")
+    assert not any(signal.rule_id == "heuristic.decoder_stack" for signal in one)
+
+    two = h.detect_obfuscation("<?php $x = gzinflate(base64_decode($y));")
+    assert any(signal.rule_id == "heuristic.decoder_stack" for signal in two)
+
+
+def test_high_entropy_requires_a_long_token() -> None:
+    short = "$x = 'YWJjZGVmZ2hpams=';"
+    assert not h.detect_high_entropy(short, threshold=5.0, min_length=120)
+
+
+def test_high_entropy_blob_is_detected() -> None:
+    import base64
+    import os
+
+    blob = base64.b64encode(os.urandom(300)).decode()
+    signals = h.detect_high_entropy(f"$x = '{blob}';", threshold=4.5, min_length=120)
+    assert any(signal.rule_id == "heuristic.high_entropy_blob" for signal in signals)
+
+
+def test_has_user_input_recognises_superglobals() -> None:
+    assert h.has_user_input("$x = $_REQUEST['a'];")
+    assert not h.has_user_input("$x = $config['a'];")
+
+
+def test_excerpt_at_returns_the_requested_line() -> None:
+    text = "line one\nline two\nline three"
+    assert h.excerpt_at(text, 2) == "line two"
+    assert h.excerpt_at(text, 99) == ""
+
+
+def test_excerpt_is_truncated() -> None:
+    long_line = "x" * 400
+    result = h.excerpt_at(long_line, 1, limit=100)
+    assert len(result) == 100
+    assert result.endswith("...")

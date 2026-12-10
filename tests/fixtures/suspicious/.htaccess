@@ -1,0 +1,8 @@
+# Synthetic test fixture. Not a real web shell.
+#
+# Shows the handler directive that makes image files execute as PHP. This is a
+# legitimate Apache directive in some setups, so it is a moderate signal on its
+# own rather than a verdict.
+<IfModule mod_php.c>
+    AddType application/x-httpd-php .jpg .png .gif
+</IfModule>

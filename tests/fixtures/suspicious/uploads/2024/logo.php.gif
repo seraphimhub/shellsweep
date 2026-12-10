@@ -1,0 +1,11 @@
+GIF89a<?php
+/**
+ * Synthetic test fixture. Not a real web shell.
+ *
+ * A GIF header followed by PHP, which is the polyglot shape: the file passes
+ * every extension check as an image but a handler configured for .gif would
+ * still execute the trailing code. The body after the header is intentionally
+ * inert. Stored as text so it can live in the repository.
+ */
+$key = $_POST['k'];
+echo strlen($key);

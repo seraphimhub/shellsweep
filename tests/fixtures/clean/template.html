@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<!-- Synthetic clean fixture: a static template with an inline script. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Fixture template</title>
+</head>
+<body>
+  <h1>Fixture template</h1>
+  <p>This page is inert and exists so the scanner has a clean HTML file to
+  classify. It contains no server-side code.</p>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var list = document.querySelectorAll('.item');
+      Array.prototype.forEach.call(list, function (node) {
+        node.classList.add('ready');
+      });
+    });
+  </script>
+</body>
+</html>

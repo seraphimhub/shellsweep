@@ -1,5 +1,8 @@
 [build-system]
-requires = ["hatchling"]
+# Pinned to the newest hatchling that still writes core metadata 2.4. From 1.30
+# on the backend emits 2.5, which the packaging release twine 6.2 monkeypatches
+# (it caps the allow-list at 2.4), so ``twine check`` rejects the wheel.
+requires = ["hatchling==1.29.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -23,7 +26,23 @@ classifiers = [
 dependencies = ["PyYAML>=5.4"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "ruff>=0.5"]
+# Pinned so a tool release cannot change the CI result on its own. Every pin
+# still supports Python 3.9, the oldest interpreter the package claims.
+dev = [
+    "build==1.4.4",
+    "jsonschema==4.25.1",
+    "mypy==1.19.1",
+    "pip-audit==2.9.0",
+    # pytest 8.4.2 is flagged by pip-audit (PYSEC-2026-1845) and the fix, 9.0.3,
+    # needs Python 3.10. The markers keep the audit job clean on 3.10+ while
+    # the 3.9 leg still resolves to a compatible release.
+    "pytest==8.4.2; python_version < '3.10'",
+    "pytest==9.2.0; python_version >= '3.10'",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+    "twine==6.2.0",
+    "types-PyYAML==6.0.12.20250915",
+]
 
 [project.urls]
 Homepage = "https://github.com/seraphimhub/shellsweep"
@@ -54,3 +73,17 @@ select = ["E", "F", "W", "I", "UP", "B"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.mypy]
+# Strict on the shipped code only: the tests use loose helpers (fixtures,
+# ``make_tree``) whose annotations would drown the signal. The declared floor
+# is Python 3.9, so the type check runs against those stubs too.
+files = ["src"]
+strict = true
+python_version = "3.9"
+
+[tool.coverage.report]
+# Enforced by the CI coverage job, which measures hunt, exposed, and report.
+show_missing = true
+skip_covered = false
+fail_under = 90

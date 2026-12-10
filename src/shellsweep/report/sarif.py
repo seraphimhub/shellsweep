@@ -14,6 +14,7 @@ Severity mapping to SARIF levels:
 from __future__ import annotations
 
 import json
+import pathlib
 from collections.abc import Sequence
 from typing import Any
 
@@ -98,10 +99,15 @@ def build(findings: Sequence[Any], root: str = ".") -> dict[str, Any]:
 
 
 def _file_uri(path: str) -> str:
-    """Return a file URI for the scan root, as SARIF expects."""
-    if path.startswith("/"):
-        return "file://" + path
-    return "file://" + path
+    """Return an absolute file URI for the scan root, as SARIF expects.
+
+    ``originalUriBaseIds`` is a map of *URIs*, so a relative scan root - ``.``
+    or ``wp-content``, which is how the CLI is often invoked - has to be
+    resolved against the working directory and percent-encoded before it can be
+    put there. Emitting ``file://.`` instead produces a document that GitHub
+    code scanning rejects without saying why.
+    """
+    return pathlib.Path(path).resolve().as_uri()
 
 
 def dumps(document: dict[str, Any]) -> str:

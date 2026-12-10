@@ -103,6 +103,25 @@ def test_sarif_document_matches_the_schema_shape() -> None:
     assert run["originalUriBaseIds"]["ROOT"]["uri"] == "file:///srv/www"
 
 
+def test_sarif_base_uri_is_absolute_for_a_relative_root() -> None:
+    """``hunt .`` and ``hunt wp-content`` are the common invocations.
+
+    ``originalUriBaseIds`` holds URIs, so a relative root has to be resolved
+    and encoded. ``file://.`` is not a URI, and GitHub rejects the whole
+    document rather than the one field, which makes it a silent failure.
+    """
+    import pathlib
+
+    document = sarif.build([make_finding()], root=".")
+    uri = document["runs"][0]["originalUriBaseIds"]["ROOT"]["uri"]
+    assert uri == pathlib.Path.cwd().resolve().as_uri()
+    assert uri.startswith("file:///")
+
+    relative = sarif.build([make_finding()], root="wp-content")
+    nested = relative["runs"][0]["originalUriBaseIds"]["ROOT"]["uri"]
+    assert nested == (pathlib.Path.cwd() / "wp-content").as_uri()
+
+
 def test_sarif_maps_severity_to_level() -> None:
     document = sarif.build([make_finding()])
     assert document["runs"][0]["results"][0]["level"] == "error"

@@ -8,7 +8,7 @@ formatting keeps the reasons column readable at any width.
 from __future__ import annotations
 
 import textwrap
-from typing import Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 from .theme import BOLD, CYAN, DIM, GREEN, GREY, Painter
 

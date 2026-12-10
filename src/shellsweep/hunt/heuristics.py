@@ -103,7 +103,9 @@ _RE_DYNAMIC_CALL = re.compile(r"\$[A-Za-z_]\w*\s*\([^)]*\)\s*;")
 # Concatenation of many encoded fragments, a common way to dodge signatures.
 _RE_CONCAT_BLOB = re.compile(r"(?:['\"][A-Za-z0-9+/=]{8,}['\"]\s*\.\s*){4,}")
 
-_RE_EVAL_LIKE = re.compile(r"\b(?:eval|assert|create_function|preg_replace)\s*\(\s*['\"]", re.IGNORECASE)
+_RE_EVAL_LIKE = re.compile(
+    r"\b(?:eval|assert|create_function|preg_replace)\s*\(\s*['\"]", re.IGNORECASE
+)
 _RE_GOBAL_REQ = re.compile(r"\b(?:include|require)(?:_once)?\s*\(?\s*\$", re.IGNORECASE)
 
 
@@ -117,9 +119,7 @@ def shannon_entropy(text: str) -> float:
         return 0.0
     counts = Counter(text)
     length = len(text)
-    return -sum(
-        (count / length) * math.log2(count / length) for count in counts.values()
-    )
+    return -sum((count / length) * math.log2(count / length) for count in counts.values())
 
 
 def max_token_entropy(text: str, min_length: int = 40) -> tuple[float, str]:
@@ -183,16 +183,6 @@ def excerpt_at(text: str, line_no: int, limit: int = 160) -> str:
     if 1 <= line_no <= len(lines):
         return _excerpt(lines[line_no - 1], limit)
     return ""
-
-
-def iter_lines(text: str):
-    """Yield ``(line_no, line_text)`` pairs.
-
-    Kept as a helper so the taint check and the regex evaluator agree on what
-    "the line a match is on" means.
-    """
-    for index, line in enumerate(text.splitlines(), start=1):
-        yield index, line
 
 
 def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
@@ -278,7 +268,12 @@ def detect_obfuscation(text: str) -> list[Signal]:
         (_RE_EVAL_LIKE, "heuristic.eval_string", "eval-like call on a string literal", 35),
         (_RE_CHR_CHAIN, "heuristic.chr_chain", "chr() chain builds a payload", 30),
         (_RE_HEX_ESCAPES, "heuristic.hex_escapes", "long run of \\x hex escapes", 28),
-        (_RE_VARIABLE_VARIABLE, "heuristic.variable_variable", "variable variable hides a name", 22),
+        (
+            _RE_VARIABLE_VARIABLE,
+            "heuristic.variable_variable",
+            "variable variable hides a name",
+            22,
+        ),
         (_RE_CONCAT_BLOB, "heuristic.concat_blob", "concatenated encoded fragments", 25),
     )
     for pattern, rule_id, description, weight in checks:
@@ -352,7 +347,6 @@ __all__ = [
     "detect_taint_flow",
     "excerpt_at",
     "has_user_input",
-    "iter_lines",
     "max_token_entropy",
     "obfuscation_call_names",
     "shannon_entropy",

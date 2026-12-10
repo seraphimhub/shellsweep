@@ -8,20 +8,60 @@ getting this filter right is what keeps a scan fast enough to run on a cron job.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterator
 
 #: Text formats we are willing to decode and scan.
 DEFAULT_EXTENSIONS = frozenset(
     {
-        "php", "php3", "php4", "php5", "php7", "php8", "phtml", "phar", "pht",
-        "inc", "module", "theme",
-        "js", "mjs", "cjs", "ts",
-        "html", "htm", "xhtml", "shtml",
-        "py", "rb", "pl", "cgi", "sh", "bash", "jsp", "jspx", "asp", "aspx",
-        "htaccess", "conf", "cfg", "ini", "yml", "yaml", "json", "xml",
-        "txt", "md", "log", "suspected", "bak", "old", "orig", "save", "swp",
+        "php",
+        "php3",
+        "php4",
+        "php5",
+        "php7",
+        "php8",
+        "phtml",
+        "phar",
+        "pht",
+        "inc",
+        "module",
+        "theme",
+        "js",
+        "mjs",
+        "cjs",
+        "ts",
+        "html",
+        "htm",
+        "xhtml",
+        "shtml",
+        "py",
+        "rb",
+        "pl",
+        "cgi",
+        "sh",
+        "bash",
+        "jsp",
+        "jspx",
+        "asp",
+        "aspx",
+        "htaccess",
+        "conf",
+        "cfg",
+        "ini",
+        "yml",
+        "yaml",
+        "json",
+        "xml",
+        "txt",
+        "md",
+        "log",
+        "suspected",
+        "bak",
+        "old",
+        "orig",
+        "save",
+        "swp",
     }
 )
 
@@ -31,18 +71,34 @@ DEFAULT_EXTENSIONS = frozenset(
 #: "unexpected location" penalty rather than ignoring the directory.
 DEFAULT_EXCLUDES = frozenset(
     {
-        ".git", ".svn", ".hg", ".bzr",
-        "node_modules", "vendor", "bower_components",
-        ".venv", "venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache",
-        ".idea", ".vscode",
+        ".git",
+        ".svn",
+        ".hg",
+        ".bzr",
+        "node_modules",
+        "vendor",
+        "bower_components",
+        ".venv",
+        "venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".mypy_cache",
+        ".idea",
+        ".vscode",
     }
 )
 
 #: Filenames that are noise regardless of directory.
 NOISE_NAMES = frozenset(
     {
-        ".ds_store", "thumbs.db", "desktop.ini", "package-lock.json",
-        "composer.lock", "yarn.lock", "poetry.lock",
+        ".ds_store",
+        "thumbs.db",
+        "desktop.ini",
+        "package-lock.json",
+        "composer.lock",
+        "yarn.lock",
+        "poetry.lock",
     }
 )
 
@@ -54,12 +110,52 @@ NOISE_NAMES = frozenset(
 #: sniffs the header rather than reading them as source.
 BINARY_EXTENSIONS = frozenset(
     {
-        "jpg", "jpeg", "png", "gif", "bmp", "webp", "ico", "tif", "tiff",
-        "svgz", "mp3", "mp4", "avi", "mov", "wav", "flac", "ogg", "mkv",
-        "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "tar",
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
-        "ttf", "otf", "woff", "woff2", "eot",
-        "so", "dll", "exe", "bin", "dat", "class", "jar", "war",
+        "jpg",
+        "jpeg",
+        "png",
+        "gif",
+        "bmp",
+        "webp",
+        "ico",
+        "tif",
+        "tiff",
+        "svgz",
+        "mp3",
+        "mp4",
+        "avi",
+        "mov",
+        "wav",
+        "flac",
+        "ogg",
+        "mkv",
+        "zip",
+        "gz",
+        "tgz",
+        "bz2",
+        "xz",
+        "7z",
+        "rar",
+        "tar",
+        "pdf",
+        "doc",
+        "docx",
+        "xls",
+        "xlsx",
+        "ppt",
+        "pptx",
+        "ttf",
+        "otf",
+        "woff",
+        "woff2",
+        "eot",
+        "so",
+        "dll",
+        "exe",
+        "bin",
+        "dat",
+        "class",
+        "jar",
+        "war",
     }
 )
 

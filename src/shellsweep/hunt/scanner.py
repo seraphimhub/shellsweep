@@ -29,14 +29,14 @@ from __future__ import annotations
 
 import re
 import time
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Sequence
 
 from . import context as context_mod
 from . import heuristics as heur
 from .rules import Rule, RuleError, load_rules
-from .walker import FileEntry, Walker, WalkStats, read_text
+from .walker import BINARY_EXTENSIONS, FileEntry, Walker, WalkStats, read_text
 
 LEVEL_LOW = "low"
 LEVEL_MEDIUM = "medium"
@@ -311,6 +311,7 @@ def scan(
     excludes: frozenset[str] | None = None,
     max_bytes: int | None = None,
     follow_symlinks: bool = False,
+    sniff_binaries: bool = True,
     now: float | None = None,
 ) -> ScanResult:
     """Scan ``root`` and return findings at or above ``min_score``.
@@ -329,6 +330,13 @@ def scan(
     walker_kwargs: dict[str, object] = {"root": base, "follow_symlinks": follow_symlinks}
     if extensions is not None:
         walker_kwargs["extensions"] = extensions
+        # An explicit extension list means the caller wants exactly those
+        # types. Quietly reading every image anyway would contradict the flag.
+        walker_kwargs["sniff_binaries"] = sniff_binaries and bool(
+            extensions & set(BINARY_EXTENSIONS)
+        )
+    else:
+        walker_kwargs["sniff_binaries"] = sniff_binaries
     if excludes is not None:
         walker_kwargs["excludes"] = excludes
     if max_bytes is not None:
@@ -364,7 +372,9 @@ def scan(
             except OSError:
                 head = text[:512].encode("utf-8", errors="replace")
 
-        signals = score_file(entry, text, head, active_rules, enable_context=enable_context, now=now)
+        signals = score_file(
+            entry, text, head, active_rules, enable_context=enable_context, now=now
+        )
         if not signals:
             continue
 

@@ -132,10 +132,23 @@ def check_magic(head: bytes, suffix: str) -> MagicResult:
     """
     detected, length = sniff_magic(head)
     extended_names = {
-        "jpg": "jpeg", "jpeg": "jpeg", "png": "png", "gif": "gif", "bmp": "bmp",
-        "webp": "webp", "ico": "ico", "svg": "svg",
-        "zip": "zip", "gz": "gzip", "tgz": "gzip", "bz2": "bzip2", "xz": "xz",
-        "tar": "tar", "pdf": "pdf", "mp3": "mp3", "mp4": "mp4",
+        "jpg": "jpeg",
+        "jpeg": "jpeg",
+        "png": "png",
+        "gif": "gif",
+        "bmp": "bmp",
+        "webp": "webp",
+        "ico": "ico",
+        "svg": "svg",
+        "zip": "zip",
+        "gz": "gzip",
+        "tgz": "gzip",
+        "bz2": "bzip2",
+        "xz": "xz",
+        "tar": "tar",
+        "pdf": "pdf",
+        "mp3": "mp3",
+        "mp4": "mp4",
     }
     expected = extended_names.get(suffix, "")
     mismatch = bool(expected) and detected != "unknown" and detected != expected
@@ -243,7 +256,11 @@ def context_signals(
         )
     # An executable bit on something that is not a script is how attackers keep
     # a dropped binary runnable.
-    if mode & 0o111 and entry.suffix not in CODE_EXTENSIONS and entry.suffix in ("txt", "log", "jpg", "png", "gif"):
+    if (
+        mode & 0o111
+        and entry.suffix not in CODE_EXTENSIONS
+        and entry.suffix in ("txt", "log", "jpg", "png", "gif")
+    ):
         signals.append(
             Signal(
                 rule_id="context.unexpected_exec_bit",
@@ -254,12 +271,19 @@ def context_signals(
             )
         )
 
-    if untrusted and (current - entry.mtime) < RECENT_MTIME_WINDOW:
+    # Only executable code counts here. A JPEG written into uploads/ an hour ago
+    # is the single most ordinary event on any site with user content, so
+    # freshness means nothing for media; for a .php file it means a great deal.
+    if (
+        untrusted
+        and entry.suffix in CODE_EXTENSIONS
+        and (current - entry.mtime) < RECENT_MTIME_WINDOW
+    ):
         age_days = int((current - entry.mtime) / 86400)
         signals.append(
             Signal(
                 rule_id="context.recent_in_untrusted_dir",
-                description=f"modified {age_days} day(s) ago inside '{untrusted}/'",
+                description=f"code modified {age_days} day(s) ago inside '{untrusted}/'",
                 weight=12,
                 line=0,
                 excerpt=entry.relative,
@@ -273,8 +297,7 @@ def context_signals(
             Signal(
                 rule_id="context.polyglot",
                 description=(
-                    f"PHP code embedded after a valid {magic.detected} header "
-                    "(polyglot file)"
+                    f"PHP code embedded after a valid {magic.detected} header (polyglot file)"
                 ),
                 weight=50,
                 line=line_no,

@@ -11,9 +11,10 @@ pattern in a pull request without touching the scoring engine.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import yaml
 
@@ -112,7 +113,9 @@ def _parse_rule(raw: dict[str, Any], source: str) -> Rule:
         type=rule_type,
         patterns=patterns,
         tags=_as_tuple(raw.get("tags"), "tags", rule_id),
-        file_types=tuple(t.lower().lstrip(".") for t in _as_tuple(raw.get("file_types"), "file_types", rule_id)),
+        file_types=tuple(
+            t.lower().lstrip(".") for t in _as_tuple(raw.get("file_types"), "file_types", rule_id)
+        ),
         negate=bool(raw.get("negate", False)),
         threshold=float(raw.get("threshold", 4.5)),
         min_length=int(raw.get("min_length", 40)),
@@ -164,7 +167,8 @@ def load_rules(directory: Path | str | None = None) -> list[Rule]:
         for rule in load_rule_file(path):
             if rule.id in seen:
                 raise RuleError(
-                    f"duplicate rule id {rule.id!r} in {path.name} (already defined in {seen[rule.id]})"
+                    f"duplicate rule id {rule.id!r} in {path.name} "
+                    f"(already defined in {seen[rule.id]})"
                 )
             seen[rule.id] = path.name
             rules.append(rule)

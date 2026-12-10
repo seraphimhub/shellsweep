@@ -2,6 +2,44 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
+## [0.1.1] - 2026-12-10
+
+A pass over the detection gaps and the failure modes that hid them. Several of
+these were cases where the tool reported success while doing nothing, which is
+the expensive kind of bug in a scanner.
+
+### Fixed
+
+- **A shell renamed to a media or archive extension is now found.** A PHP
+  payload saved as `avatar.jpg` carries no image header, so the extension
+  filter admitted it, the magic-byte comparison had nothing to compare, and the
+  polyglot rule needs a valid header to fire. The file scored zero and never
+  appeared in the report. PHP source in a media file is now looked for
+  directly; a file that also has a real header is still reported once, by the
+  polyglot check.
+- **`type: entropy` rules are evaluated.** The loader accepted them and
+  `rules_loaded` counted them, but the dispatch in `score_file` only reached
+  regex and path rules, so an entropy rule ran on no file at all.
+- **`type: magic` is rejected at load.** It was advertised in `RULE_TYPES` with
+  no evaluator behind it, so it loaded cleanly and did nothing. Until there is
+  an implementation the type is gone, and a rule that uses it fails with a
+  message instead of a silent no-op.
+- **`.user.ini` is scanned.** The walker never visited the one filename PHP
+  reads for `auto_prepend_file`, so the bundled `shell.user_ini` rule could not
+  fire. `css` and `svg`, which are served as text, are walked for the same
+  reason.
+- **A malformed baseline exits 2 instead of raising.** A baseline that was
+  valid JSON but the wrong shape - truncated, or hand-edited - escaped as a
+  `KeyError` or `TypeError` that the CLI does not catch, printing a traceback
+  and breaking the documented exit codes.
+- **SARIF locations are valid URIs.** `originalUriBaseIds` held `file://.` when
+  the scan root was relative, which is what `hunt .` passes, and a path with a
+  space was written into `artifactLocation.uri` raw. GitHub code scanning
+  rejects the first and mis-resolves the second.
+- **Unreadable paths appear in the JSON report.** Both summaries say "use
+  --json for detail" about files the scan could not read; the hunt document did
+  not carry that detail. The exposed report already did.
+
 ## [0.1.0] - 2026-12-10
 
 First release. Both commands, the bundled rule set, and the scoring model

@@ -170,6 +170,8 @@ for the format.
 - Recently modified code in an untrusted directory
 - Magic bytes versus extension, including a valid image header followed by
   `<?php`
+- PHP source inside a file named as a media or archive file (`avatar.jpg`),
+  which needs no header and passes every extension and MIME check
 
 **Signatures**
 

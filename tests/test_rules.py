@@ -24,6 +24,27 @@ def test_every_bundled_rule_has_description_and_weight(ruleset: RuleSet) -> None
         assert rule.weight > 0, f"{rule.id} has a non-positive weight"
 
 
+def test_every_rule_targets_an_extension_the_walker_walks(ruleset: RuleSet) -> None:
+    """A rule whose ``file_types`` are never walked can never fire.
+
+    ``shell.user_ini`` named ``user.ini`` for months while the walker skipped
+    that exact filename, so the rule was dead code that looked like coverage.
+    Any drift between the walker's allowlist and the rules that depend on it
+    fails here instead of silently doing nothing.
+    """
+    from shellsweep.hunt.walker import DEFAULT_EXTENSIONS
+
+    unreachable = sorted(
+        {
+            suffix
+            for rule in ruleset.rules
+            for suffix in rule.file_types
+            if suffix not in DEFAULT_EXTENSIONS
+        }
+    )
+    assert unreachable == [], f"rules target extensions the walker skips: {unreachable}"
+
+
 def test_rule_missing_id_is_rejected(tmp_path) -> None:
     path = tmp_path / "bad.yaml"
     path.write_text("version: 1\nrules:\n  - description: no id here\n", encoding="utf-8")

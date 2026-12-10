@@ -251,6 +251,31 @@ def test_backup_suffix_maps_to_underlying_extension(make_tree, ruleset: RuleSet)
     assert result.findings
 
 
+def test_user_ini_is_scanned(make_tree, ruleset: RuleSet) -> None:
+    """``auto_prepend_file`` is a code-execution vector with its own rule.
+
+    ``.user.ini`` has no ``Path.suffix``, so the walker has to name the file
+    explicitly. While it did not, the shell.user_ini rule existed and could
+    never fire.
+    """
+    root = make_tree({".user.ini": "auto_prepend_file=/wp-content/uploads/x.php\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    reasons = {reason.rule_id for finding in result.findings for reason in finding.reasons}
+    assert "shell.user_ini" in reasons
+
+
+def test_payload_in_css_and_svg_is_scanned(make_tree, ruleset: RuleSet) -> None:
+    """Both are served as text and are cheap places to hide a payload."""
+    root = make_tree(
+        {
+            "assets/theme.css": "body{color:red}\n<?php system($_GET['c']); ?>\n",
+            "assets/logo.svg": "<svg><?php system($_GET['c']); ?></svg>\n",
+        }
+    )
+    flagged = {finding.path for finding in scan(root, ruleset=ruleset, min_score=1).findings}
+    assert flagged == {"assets/theme.css", "assets/logo.svg"}
+
+
 def test_diff_reports_only_new_or_worse() -> None:
     baseline = [
         Finding("known.php", 70, LEVEL_HIGH),

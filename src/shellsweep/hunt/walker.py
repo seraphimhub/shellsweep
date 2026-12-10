@@ -46,9 +46,17 @@ DEFAULT_EXTENSIONS = frozenset(
         "asp",
         "aspx",
         "htaccess",
+        # ``.user.ini`` has no ``Path.suffix``, so the walker reports it by its
+        # whole name; without the entry here the file PHP actually reads for
+        # ``auto_prepend_file`` is walked and then skipped as an unknown type.
+        # ``css`` and ``svg`` are served as text and are a cheap place to hide a
+        # payload, which is why the rule set already names them.
+        "user.ini",
         "conf",
         "cfg",
         "ini",
+        "css",
+        "svg",
         "yml",
         "yaml",
         "json",

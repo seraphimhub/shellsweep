@@ -27,7 +27,6 @@ UNTRUSTED_DIRS = (
     "img",
     "media",
     "files",
-    "assets",
     "avatars",
     "attachments",
     "download",
@@ -168,9 +167,17 @@ def check_magic(head: bytes, suffix: str) -> MagicResult:
 
 
 def _in_untrusted_dir(relative: str) -> str | None:
-    """Return the untrusted directory component of ``relative``, if any."""
+    """Return the untrusted directory component of ``relative``, if any.
+
+    Only the first two directory components are considered. A ``cache/`` or
+    ``files/`` folder deep inside a vendored library is where that library
+    keeps its own source; the same name just below the web root is where a
+    dropped shell tends to land. Without this limit, directories such as
+    WordPress's ``wp-includes/SimplePie/src/Cache/`` score every file they
+    contain as suspicious.
+    """
     parts = relative.replace("\\", "/").lower().split("/")
-    for part in parts[:-1]:
+    for part in parts[:-1][:2]:
         if part in UNTRUSTED_DIRS:
             return part
     return None

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "shellsweep"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Lightweight web shell and exposed-file scanner for small hosting owners and VPS operators"
 readme = "README.md"
 license = { text = "MIT" }
@@ -31,6 +31,11 @@ Issues = "https://github.com/seraphimhub/shellsweep/issues"
 
 [project.scripts]
 shellsweep = "shellsweep.cli:main"
+
+[tool.hatch.version]
+# ``shellsweep.__version__`` is the single source of truth, so the number the
+# CLI prints and the number the package is built with can never disagree.
+path = "src/shellsweep/__init__.py"
 
 # The package directory is copied wholesale, so the rule and data files inside
 # it ship with it. Listing them again under force-include makes the builder

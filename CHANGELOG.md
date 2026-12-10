@@ -2,7 +2,10 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-10
+
+First release. Both commands, the bundled rule set, and the scoring model
+described below are in this version.
 
 ### Design decisions
 

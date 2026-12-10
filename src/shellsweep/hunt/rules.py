@@ -20,8 +20,10 @@ import yaml
 
 DEFAULT_RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
 
-#: Rule kinds the engine knows how to evaluate.
-RULE_TYPES = frozenset({"regex", "entropy", "path", "magic"})
+#: Rule kinds the engine knows how to evaluate. Each one has a matching
+#: ``RuleSet.match_*`` evaluator reached from ``score_file``; a type listed here
+#: without one would load cleanly and then do nothing on every file.
+RULE_TYPES = frozenset({"regex", "entropy", "path"})
 
 
 class RuleError(ValueError):

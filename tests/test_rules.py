@@ -69,6 +69,22 @@ def test_regex_rule_without_patterns_is_rejected(tmp_path) -> None:
         load_rules(tmp_path)
 
 
+def test_unimplemented_rule_type_is_rejected(tmp_path) -> None:
+    """``magic`` was accepted by the loader and evaluated by nothing.
+
+    A rule that loads, counts toward rules_loaded and never runs is worse than
+    a rejected one, because both the contributor and the operator see a success
+    where there is no check. It is out of RULE_TYPES until it has an evaluator.
+    """
+    path = tmp_path / "bad.yaml"
+    path.write_text(
+        "version: 1\nrules:\n  - id: m\n    type: magic\n    weight: 5\n    patterns: ['x']\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(RuleError, match="unknown type 'magic'"):
+        load_rules(tmp_path)
+
+
 def test_duplicate_ids_across_files_are_rejected(tmp_path) -> None:
     body = "version: 1\nrules:\n  - id: dup\n    weight: 5\n    patterns: ['x']\n"
     (tmp_path / "a.yaml").write_text(body, encoding="utf-8")

@@ -1,0 +1,359 @@
+"""Heuristic primitives used by the hunt scanner.
+
+Everything here works on decoded text (errors replaced, never raising). The
+scanner feeds one file at a time and collects the reasons a file looks wrong;
+the scoring engine turns those reasons into a level.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections import Counter
+from dataclasses import dataclass
+
+#: Superglobals that carry attacker-controlled data in PHP.
+USER_INPUT_SOURCES = (
+    "$_GET",
+    "$_POST",
+    "$_REQUEST",
+    "$_COOKIE",
+    "$_FILES",
+    "$_SERVER['HTTP_",
+    "$HTTP_GET_VARS",
+    "$HTTP_POST_VARS",
+)
+
+#: Functions that turn data into code execution, file writes, or shell access.
+DANGEROUS_FUNCTIONS = (
+    "eval",
+    "assert",
+    "system",
+    "exec",
+    "passthru",
+    "shell_exec",
+    "proc_open",
+    "popen",
+    "pcntl_exec",
+    "create_function",
+    "call_user_func",
+    "call_user_func_array",
+    "preg_replace",
+    "file_put_contents",
+    "fwrite",
+    "fputs",
+    "include",
+    "include_once",
+    "require",
+    "require_once",
+    "unserialize",
+    "extract",
+    "parse_str",
+    "putenv",
+    "mail",
+    "curl_exec",
+    "fsockopen",
+)
+
+#: Functions whose presence is meaningful only when decoding or hiding code.
+OBFUSCATION_FUNCTIONS = (
+    "base64_decode",
+    "gzinflate",
+    "gzuncompress",
+    "gzdecode",
+    "str_rot13",
+    "strrev",
+    "urldecode",
+    "rawurldecode",
+    "convert_uuencode",
+    "convert_uudecode",
+    "hex2bin",
+    "pack",
+    "chr",
+    "ord",
+    "openssl_decrypt",
+    "mcrypt_decrypt",
+    "htmlspecialchars_decode",
+)
+
+_RE_DANGEROUS_CALL = re.compile(
+    r"\b(" + "|".join(re.escape(fn) for fn in DANGEROUS_FUNCTIONS) + r")\s*\(",
+    re.IGNORECASE,
+)
+_RE_OBFUSCATION_CALL = re.compile(
+    r"\b(" + "|".join(re.escape(fn) for fn in OBFUSCATION_FUNCTIONS) + r")\s*\(",
+    re.IGNORECASE,
+)
+_RE_INPUT = re.compile("|".join(re.escape(src) for src in USER_INPUT_SOURCES), re.IGNORECASE)
+
+# A single long contiguous run of characters with no whitespace: typical of a
+# packed or encoded payload blob sitting in a source file.
+_RE_LONG_TOKEN = re.compile(r"[A-Za-z0-9+/=_\-]{40,}")
+
+# chr(104).chr(101)... and "\x68\x65\x6c\x6c\x6f" style payloads.
+_RE_CHR_CHAIN = re.compile(r"(?:chr\s*\(\s*\d+\s*\)\s*[.·]?\s*){4,}", re.IGNORECASE)
+_RE_HEX_ESCAPES = re.compile(r"(?:\\x[0-9a-fA-F]{2}){8,}")
+
+# $$var / ${$var}: variable variables hide the real name of the callee.
+_RE_VARIABLE_VARIABLE = re.compile(r"\$\$[A-Za-z_\x80-\xff]|\$\{\s*\$")
+
+# A function name built at runtime, e.g. $f='system'; $f('id');
+_RE_DYNAMIC_CALL = re.compile(r"\$[A-Za-z_]\w*\s*\([^)]*\)\s*;")
+
+# Concatenation of many encoded fragments, a common way to dodge signatures.
+_RE_CONCAT_BLOB = re.compile(r"(?:['\"][A-Za-z0-9+/=]{8,}['\"]\s*\.\s*){4,}")
+
+_RE_EVAL_LIKE = re.compile(r"\b(?:eval|assert|create_function|preg_replace)\s*\(\s*['\"]", re.IGNORECASE)
+_RE_GOBAL_REQ = re.compile(r"\b(?:include|require)(?:_once)?\s*\(?\s*\$", re.IGNORECASE)
+
+
+def shannon_entropy(text: str) -> float:
+    """Return Shannon entropy of ``text`` in bits per character.
+
+    A printable English source file sits near 4.0-4.5; base64 or encrypted
+    payloads run 5.5 and above.
+    """
+    if not text:
+        return 0.0
+    counts = Counter(text)
+    length = len(text)
+    return -sum(
+        (count / length) * math.log2(count / length) for count in counts.values()
+    )
+
+
+def max_token_entropy(text: str, min_length: int = 40) -> tuple[float, str]:
+    """Return the highest-entropy long token in ``text`` and the token itself.
+
+    Only whitespace-free runs of at least ``min_length`` characters are
+    considered, so ordinary sentences never register.
+    """
+    best = 0.0
+    best_token = ""
+    for match in _RE_LONG_TOKEN.finditer(text):
+        token = match.group(0)
+        if len(token) < min_length:
+            continue
+        score = shannon_entropy(token)
+        if score > best:
+            best = score
+            best_token = token
+    return best, best_token
+
+
+@dataclass(frozen=True)
+class Signal:
+    """One heuristic hit: a rule-shaped reason with a line number.
+
+    ``rule_id`` matches the ids in the YAML rule files, so a heuristic hit and
+    a regex rule hit are reported and scored identically.
+    """
+
+    rule_id: str
+    description: str
+    weight: int
+    line: int = 0
+    excerpt: str = ""
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "rule_id": self.rule_id,
+            "description": self.description,
+            "weight": self.weight,
+            "line": self.line,
+            "excerpt": self.excerpt,
+        }
+
+
+def _line_of(text: str, offset: int) -> int:
+    """Return the 1-based line number containing character ``offset``."""
+    return text.count("\n", 0, offset) + 1
+
+
+def _excerpt(line_text: str, limit: int = 160) -> str:
+    stripped = line_text.strip()
+    if len(stripped) <= limit:
+        return stripped
+    return stripped[: limit - 3] + "..."
+
+
+def excerpt_at(text: str, line_no: int, limit: int = 160) -> str:
+    """Return a trimmed excerpt of line ``line_no`` (1-based)."""
+    lines = text.splitlines()
+    if 1 <= line_no <= len(lines):
+        return _excerpt(lines[line_no - 1], limit)
+    return ""
+
+
+def iter_lines(text: str):
+    """Yield ``(line_no, line_text)`` pairs.
+
+    Kept as a helper so the taint check and the regex evaluator agree on what
+    "the line a match is on" means.
+    """
+    for index, line in enumerate(text.splitlines(), start=1):
+        yield index, line
+
+
+def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
+    """Find user input that reaches a dangerous call.
+
+    Two passes over the file:
+
+    1. Direct flow - input and a dangerous call on the same line.
+    2. Assigned flow - input is stored in a variable that a dangerous call
+       uses within ``window`` lines. This catches the common
+       ``$cmd = $_GET['c']; system($cmd);`` shape without a full parser.
+
+    This is deliberately shallow. It is a heuristic that produces evidence, not
+    a dataflow proof, and it is weighted highest because a confirmed flow is
+    the strongest single indicator of an actual shell.
+    """
+    signals: list[Signal] = []
+    lines = text.splitlines()
+
+    for line_no, line in enumerate(lines, start=1):
+        if _RE_INPUT.search(line) and _RE_DANGEROUS_CALL.search(line):
+            match = _RE_DANGEROUS_CALL.search(line)
+            func = match.group(1) if match else "a dangerous function"
+            signals.append(
+                Signal(
+                    rule_id="heuristic.input_to_sink",
+                    description=f"user input flows directly into {func}()",
+                    weight=45,
+                    line=line_no,
+                    excerpt=_excerpt(line),
+                )
+            )
+            # One finding per line is enough; more would just inflate the score.
+            continue
+
+        assignment = re.search(r"(\$[A-Za-z_]\w*)\s*=\s*[^;]*", line)
+        if not assignment or not _RE_INPUT.search(line):
+            continue
+        variable = re.escape(assignment.group(1))
+        # Look ahead for that variable reaching a sink.
+        for offset in range(1, window + 1):
+            index = line_no - 1 + offset
+            if index >= len(lines):
+                break
+            candidate = lines[index]
+            if re.search(variable + r"\s*[^=]", candidate) and _RE_DANGEROUS_CALL.search(candidate):
+                sink = _RE_DANGEROUS_CALL.search(candidate)
+                signals.append(
+                    Signal(
+                        rule_id="heuristic.taint_flow",
+                        description=(
+                            f"user input stored in {assignment.group(1)} reaches "
+                            f"{sink.group(1) if sink else 'a dangerous call'}() "
+                            f"{offset} line(s) later"
+                        ),
+                        weight=40,
+                        line=line_no,
+                        excerpt=_excerpt(candidate),
+                    )
+                )
+                break
+
+    return signals
+
+
+def detect_obfuscation(text: str) -> list[Signal]:
+    """Find encoding, packing, and name-hiding constructs."""
+    signals: list[Signal] = []
+
+    def add(rule_id: str, description: str, weight: int, match: re.Match, text_ref: str) -> None:
+        line_no = _line_of(text_ref, match.start())
+        signals.append(
+            Signal(
+                rule_id=rule_id,
+                description=description,
+                weight=weight,
+                line=line_no,
+                excerpt=excerpt_at(text_ref, line_no),
+            )
+        )
+
+    checks = (
+        (_RE_EVAL_LIKE, "heuristic.eval_string", "eval-like call on a string literal", 35),
+        (_RE_CHR_CHAIN, "heuristic.chr_chain", "chr() chain builds a payload", 30),
+        (_RE_HEX_ESCAPES, "heuristic.hex_escapes", "long run of \\x hex escapes", 28),
+        (_RE_VARIABLE_VARIABLE, "heuristic.variable_variable", "variable variable hides a name", 22),
+        (_RE_CONCAT_BLOB, "heuristic.concat_blob", "concatenated encoded fragments", 25),
+    )
+    for pattern, rule_id, description, weight in checks:
+        match = pattern.search(text)
+        if match:
+            add(rule_id, description, weight, match, text)
+
+    # Two or more distinct decoder calls in one file is itself a signal: no
+    # legitimate template decodes base64, inflates a gzip stream, and rotates
+    # strings all in the same place.
+    decoders = {m.group(1).lower() for m in _RE_OBFUSCATION_CALL.finditer(text)}
+    if len(decoders) >= 2:
+        first = _RE_OBFUSCATION_CALL.search(text)
+        signals.append(
+            Signal(
+                rule_id="heuristic.decoder_stack",
+                description="multiple decoder functions chained: " + ", ".join(sorted(decoders)),
+                weight=20,
+                line=_line_of(text, first.start()) if first else 0,
+                excerpt=excerpt_at(text, _line_of(text, first.start())) if first else "",
+            )
+        )
+
+    if _RE_GOBAL_REQ.search(text):
+        match = _RE_GOBAL_REQ.search(text)
+        add("heuristic.dynamic_include", "include/require of a variable path", 30, match, text)
+
+    return signals
+
+
+def detect_high_entropy(text: str, threshold: float = 5.2, min_length: int = 120) -> list[Signal]:
+    """Flag a long, high-entropy token - the signature of an embedded blob."""
+    score, token = max_token_entropy(text, min_length=min_length)
+    if score < threshold or not token:
+        return []
+    line_no = _line_of(text, text.find(token))
+    return [
+        Signal(
+            rule_id="heuristic.high_entropy_blob",
+            description=f"high-entropy blob ({score:.2f} bits/char, {len(token)} chars)",
+            weight=25,
+            line=line_no,
+            excerpt=_excerpt(token),
+        )
+    ]
+
+
+def dangerous_call_names(text: str) -> set[str]:
+    """Return the set of dangerous function names called in ``text``."""
+    return {m.group(1).lower() for m in _RE_DANGEROUS_CALL.finditer(text)}
+
+
+def obfuscation_call_names(text: str) -> set[str]:
+    """Return the set of decoder function names called in ``text``."""
+    return {m.group(1).lower() for m in _RE_OBFUSCATION_CALL.finditer(text)}
+
+
+def has_user_input(text: str) -> bool:
+    """Return True if ``text`` reads a PHP superglobal."""
+    return _RE_INPUT.search(text) is not None
+
+
+__all__ = [
+    "DANGEROUS_FUNCTIONS",
+    "OBFUSCATION_FUNCTIONS",
+    "USER_INPUT_SOURCES",
+    "Signal",
+    "dangerous_call_names",
+    "detect_high_entropy",
+    "detect_obfuscation",
+    "detect_taint_flow",
+    "excerpt_at",
+    "has_user_input",
+    "iter_lines",
+    "max_token_entropy",
+    "obfuscation_call_names",
+    "shannon_entropy",
+]

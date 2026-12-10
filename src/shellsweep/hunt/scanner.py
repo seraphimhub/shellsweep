@@ -1,0 +1,431 @@
+"""The hunt scanner: walk a web root, score every file, report the suspects.
+
+Scoring model
+-------------
+
+Every signal contributes weight. Signals are grouped so that one weak match
+never convicts a file:
+
+* ``content`` - regex rules from ``rules/*.yaml``.
+* ``heuristic`` - taint flow, obfuscation, entropy.
+* ``context`` - location, filename, permissions, magic bytes.
+
+The final score is the sum, capped at 100. Levels:
+
+===========  =====
+Score        Level
+===========  =====
+0            clean (not reported)
+1 - 24       low
+25 - 59      medium
+60 - 100     high
+===========  =====
+
+A single rule id only counts once per file, which stops a file that repeats one
+suspicious call forty times from outranking a file with five distinct problems.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterable, Sequence
+
+from . import context as context_mod
+from . import heuristics as heur
+from .rules import Rule, RuleError, load_rules
+from .walker import FileEntry, Walker, WalkStats, read_text
+
+LEVEL_LOW = "low"
+LEVEL_MEDIUM = "medium"
+LEVEL_HIGH = "high"
+
+SCORE_MAX = 100
+THRESHOLD_MEDIUM = 25
+THRESHOLD_HIGH = 60
+
+#: Files smaller than this are still read, but the entropy check needs volume
+#: to be meaningful, so it is skipped below this size.
+MIN_SIZE_FOR_ENTROPY = 1024
+
+_FLAG_MAP = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL, "x": re.VERBOSE}
+
+
+@dataclass
+class Finding:
+    """One suspicious file and the evidence against it."""
+
+    path: str
+    score: int
+    level: str
+    reasons: list[heur.Signal] = field(default_factory=list)
+    size: int = 0
+    mtime: float = 0.0
+
+    def as_dict(self) -> dict[str, object]:
+        """Serialise to a plain dict for JSON and SARIF reporters."""
+        return {
+            "path": self.path,
+            "score": self.score,
+            "level": self.level,
+            "size": self.size,
+            "mtime": self.mtime,
+            "reasons": [reason.as_dict() for reason in self.reasons],
+        }
+
+    @property
+    def rule_ids(self) -> list[str]:
+        return sorted({reason.rule_id for reason in self.reasons})
+
+    @property
+    def summary(self) -> str:
+        """A one-line description of the strongest reason, for table output."""
+        if not self.reasons:
+            return ""
+        top = max(self.reasons, key=lambda reason: reason.weight)
+        extra = len(self.reasons) - 1
+        if extra:
+            return f"{top.description} (+{extra} more)"
+        return top.description
+
+
+@dataclass
+class ScanResult:
+    """Everything a scan produced."""
+
+    root: str
+    findings: list[Finding]
+    rules_loaded: int
+    stats: WalkStats
+    duration: float
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def counts(self) -> dict[str, int]:
+        tally = {LEVEL_HIGH: 0, LEVEL_MEDIUM: 0, LEVEL_LOW: 0}
+        for finding in self.findings:
+            tally[finding.level] = tally.get(finding.level, 0) + 1
+        return tally
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "root": self.root,
+            "scanned": self.stats.scanned,
+            "rules_loaded": self.rules_loaded,
+            "duration_seconds": round(self.duration, 3),
+            "counts": self.counts,
+            "findings": [finding.as_dict() for finding in self.findings],
+        }
+
+
+def level_for_score(score: int) -> str:
+    """Map a numeric score to a level name."""
+    if score >= THRESHOLD_HIGH:
+        return LEVEL_HIGH
+    if score >= THRESHOLD_MEDIUM:
+        return LEVEL_MEDIUM
+    return LEVEL_LOW
+
+
+def _compile(rule: Rule) -> list[re.Pattern[str]]:
+    """Compile a regex rule's patterns, raising RuleError on bad syntax."""
+    flags = 0
+    for letter in rule.flags.lower():
+        flags |= _FLAG_MAP.get(letter, 0)
+    compiled: list[re.Pattern[str]] = []
+    for pattern in rule.patterns:
+        try:
+            compiled.append(re.compile(pattern, flags))
+        except re.error as exc:
+            raise RuleError(f"rule {rule.id!r}: invalid regex {pattern!r}: {exc}") from exc
+    return compiled
+
+
+class RuleSet:
+    """Compiled rules, indexed by the file types they apply to."""
+
+    def __init__(self, rules: Sequence[Rule]) -> None:
+        self.rules: list[Rule] = list(rules)
+        self._compiled: dict[str, list[re.Pattern[str]]] = {
+            rule.id: _compile(rule) for rule in self.rules if rule.type == "regex"
+        }
+        self._path_globs: dict[str, list[re.Pattern[str]]] = {
+            rule.id: [self._glob_to_regex(pattern) for pattern in rule.patterns]
+            for rule in self.rules
+            if rule.type == "path"
+        }
+
+    @staticmethod
+    def _glob_to_regex(pattern: str) -> re.Pattern[str]:
+        """Translate a shell-style glob containing ``**`` into a regex.
+
+        ``fnmatch`` does not treat ``**`` as "any directory depth", so the
+        translation is done by hand.
+        """
+        out = []
+        index = 0
+        while index < len(pattern):
+            char = pattern[index]
+            if pattern.startswith("**/", index):
+                out.append("(?:.*/)?")
+                index += 3
+                continue
+            if pattern.startswith("**", index):
+                out.append(".*")
+                index += 2
+                continue
+            if char == "*":
+                out.append("[^/]*")
+            elif char == "?":
+                out.append("[^/]")
+            else:
+                out.append(re.escape(char))
+            index += 1
+        return re.compile("^" + "".join(out) + "$", re.IGNORECASE)
+
+    @classmethod
+    def from_directory(cls, directory: Path | str | None = None) -> RuleSet:
+        return cls(load_rules(directory))
+
+    def applicable(self, suffix: str) -> Iterable[Rule]:
+        for rule in self.rules:
+            if rule.type in ("regex", "path") and rule.applies_to(suffix):
+                yield rule
+
+    def match_regex(self, rule: Rule, text: str, relative: str) -> list[heur.Signal]:
+        """Evaluate a regex rule against a file's text."""
+        signals: list[heur.Signal] = []
+        for pattern in self._compiled.get(rule.id, []):
+            match = pattern.search(text)
+            if not match:
+                continue
+            line_no = text.count("\n", 0, match.start()) + 1
+            signals.append(
+                heur.Signal(
+                    rule_id=rule.id,
+                    description=rule.description,
+                    weight=rule.weight,
+                    line=line_no,
+                    excerpt=heur.excerpt_at(text, line_no),
+                )
+            )
+            # One hit per rule per file keeps the score interpretable.
+            break
+        return signals
+
+    def match_path(self, rule: Rule, relative: str) -> list[heur.Signal]:
+        """Evaluate a path-glob rule against a file's relative path."""
+        haystack = relative.replace("\\", "/")
+        hit = any(glob.match(haystack) for glob in self._path_globs.get(rule.id, []))
+        if rule.negate:
+            hit = not hit
+        if not hit:
+            return []
+        return [
+            heur.Signal(
+                rule_id=rule.id,
+                description=rule.description,
+                weight=rule.weight,
+                line=0,
+                excerpt=haystack,
+            )
+        ]
+
+
+def score_file(
+    entry: FileEntry,
+    text: str,
+    head: bytes,
+    ruleset: RuleSet,
+    *,
+    enable_context: bool = True,
+    now: float | None = None,
+) -> list[heur.Signal]:
+    """Collect every signal for one file. Returns an empty list when clean."""
+    signals: list[heur.Signal] = []
+    suffix = entry.suffix
+
+    for rule in ruleset.applicable(suffix):
+        if rule.type == "regex":
+            signals.extend(ruleset.match_regex(rule, text, entry.relative))
+        elif rule.type == "path":
+            signals.extend(ruleset.match_path(rule, entry.relative))
+
+    signals.extend(heur.detect_taint_flow(text))
+    signals.extend(heur.detect_obfuscation(text))
+    if entry.size >= MIN_SIZE_FOR_ENTROPY:
+        signals.extend(heur.detect_high_entropy(text))
+
+    if enable_context:
+        signals.extend(context_mod.context_signals(entry, head, text, now=now))
+
+    return signals
+
+
+def combine(signals: Iterable[heur.Signal]) -> tuple[int, list[heur.Signal]]:
+    """Deduplicate signals by rule id and total their weight.
+
+    When a rule fires more than once in a file the heaviest instance is kept,
+    so the report shows representative evidence rather than every repetition.
+    """
+    best: dict[str, heur.Signal] = {}
+    for signal in signals:
+        existing = best.get(signal.rule_id)
+        if existing is None or signal.weight > existing.weight:
+            best[signal.rule_id] = signal
+    ordered = sorted(best.values(), key=lambda s: (-s.weight, s.rule_id))
+    total = min(sum(signal.weight for signal in ordered), SCORE_MAX)
+    return total, ordered
+
+
+def scan(
+    root: Path | str,
+    *,
+    ruleset: RuleSet | None = None,
+    rules_dir: Path | str | None = None,
+    min_score: int = 1,
+    enable_context: bool = True,
+    extensions: frozenset[str] | None = None,
+    excludes: frozenset[str] | None = None,
+    max_bytes: int | None = None,
+    follow_symlinks: bool = False,
+    now: float | None = None,
+) -> ScanResult:
+    """Scan ``root`` and return findings at or above ``min_score``.
+
+    Raises:
+        FileNotFoundError: ``root`` is not a directory.
+        RuleError: the rules are malformed.
+    """
+    started = time.time()
+    base = Path(root)
+    if not base.is_dir():
+        raise FileNotFoundError(f"scan root is not a directory: {base}")
+
+    active_rules = ruleset or RuleSet.from_directory(rules_dir)
+
+    walker_kwargs: dict[str, object] = {"root": base, "follow_symlinks": follow_symlinks}
+    if extensions is not None:
+        walker_kwargs["extensions"] = extensions
+    if excludes is not None:
+        walker_kwargs["excludes"] = excludes
+    if max_bytes is not None:
+        walker_kwargs["max_bytes"] = max_bytes
+
+    walker = Walker(**walker_kwargs)  # type: ignore[arg-type]
+    findings: list[Finding] = []
+    errors: list[str] = []
+
+    for entry in walker.walk():
+        text = read_text(entry.path, walker.max_bytes)
+        if text is None:
+            walker.stats.skipped_unreadable += 1
+            errors.append(f"unreadable: {entry.relative}")
+            continue
+
+        try:
+            head = entry.path.open("rb").read(512)
+        except OSError:
+            head = text[:512].encode("utf-8", errors="replace")
+
+        signals = score_file(entry, text, head, active_rules, enable_context=enable_context, now=now)
+        if not signals:
+            continue
+
+        score, reasons = combine(signals)
+        if score < min_score:
+            continue
+
+        findings.append(
+            Finding(
+                path=entry.relative,
+                score=score,
+                level=level_for_score(score),
+                reasons=reasons,
+                size=entry.size,
+                mtime=entry.mtime,
+            )
+        )
+
+    findings.sort(key=lambda finding: (-finding.score, finding.path))
+    return ScanResult(
+        root=str(base),
+        findings=findings,
+        rules_loaded=len(active_rules.rules),
+        stats=walker.stats,
+        duration=time.time() - started,
+        errors=errors,
+    )
+
+
+def diff_findings(
+    current: Iterable[Finding],
+    baseline: Iterable[Finding],
+) -> list[Finding]:
+    """Return findings in ``current`` that are new or worse than in ``baseline``.
+
+    A file already known and unchanged in score is suppressed; a file whose
+    score went up is reported, because it got worse since the baseline.
+    """
+    known = {finding.path: finding for finding in baseline}
+    changed: list[Finding] = []
+    for finding in current:
+        previous = known.get(finding.path)
+        if previous is None or finding.score > previous.score:
+            changed.append(finding)
+    return changed
+
+
+def write_baseline(result: ScanResult, path: Path | str) -> None:
+    """Persist a scan result as a baseline document."""
+    import json
+
+    document = {
+        "version": 1,
+        "root": result.root,
+        "generated": time.time(),
+        "findings": [
+            {"path": finding.path, "score": finding.score, "level": finding.level}
+            for finding in result.findings
+        ],
+    }
+    Path(path).write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+
+
+def load_baseline(path: Path | str) -> list[Finding]:
+    """Read a baseline document back into lightweight findings."""
+    import json
+
+    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    baseline: list[Finding] = []
+    for item in document.get("findings", []):
+        baseline.append(
+            Finding(
+                path=str(item["path"]),
+                score=int(item.get("score", 0)),
+                level=str(item.get("level", LEVEL_LOW)),
+            )
+        )
+    return baseline
+
+
+__all__ = [
+    "Finding",
+    "LEVEL_HIGH",
+    "LEVEL_LOW",
+    "LEVEL_MEDIUM",
+    "RuleSet",
+    "ScanResult",
+    "SCORE_MAX",
+    "THRESHOLD_HIGH",
+    "THRESHOLD_MEDIUM",
+    "combine",
+    "diff_findings",
+    "level_for_score",
+    "load_baseline",
+    "scan",
+    "score_file",
+    "write_baseline",
+]

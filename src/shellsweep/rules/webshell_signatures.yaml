@@ -1,0 +1,148 @@
+# Strings that appear in management panels, backdoors, and reverse shells.
+#
+# These are text signatures rather than code structure, so they are weighted
+# low individually. They exist to raise the score of a file that already looks
+# wrong, and to catch a shell whose logic is otherwise unremarkable.
+version: 1
+rules:
+  - id: shell.panel_markers
+    description: web management panel identifiers
+    type: regex
+    weight: 22
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module, txt, html, htm]
+    patterns:
+      - '\b(c99shell|c99_shell|r57shell|r57shell|c100shell|cgit|b374k|weevely|wso\s*\d|wsoshell|indoxploit|alfa\s*shell|priv8|mini\s*shell|zacos|defacer)\b'
+      - 'Zone-H|zone-h\.org'
+      - '\b(Symlink|Mass\s*Defacement|Safe\s*Mode\s*Bypass|Bypass\s*Open\s*Basedir)\b'
+    tags: [webshell, signature]
+
+  - id: shell.file_browser
+    description: file manager controls typical of a shell panel
+    type: regex
+    weight: 16
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - '(\$_POST\s*\[\s*["'']?(cmd|command|exec|action|dir|path|file)["'']?\s*\]\s*[^;]{0,60}){2,}'
+      - '\b(upload|rename|chmod|symlink|unlink|rmdir)\b[^;\n]{0,80}\$_FILES'
+    tags: [webshell]
+
+  - id: shell.obfuscated_payload_vars
+    description: short meaningless variables holding large strings
+    type: regex
+    weight: 14
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - '\$(_|\w{1,2})\s*=\s*["''][A-Za-z0-9+/]{300,}["'']'
+    tags: [webshell, obfuscation]
+
+  - id: shell.auth_bypass
+    description: login gate that accepts a hardcoded or reassigned password
+    type: regex
+    weight: 26
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - '(md5|sha1)\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)'
+      - '\$_SESSION\s*\[\s*["'']?(logged|auth|admin|login|user)["'']?\s*\]\s*=\s*(1|true|["'']\w*["''])'
+    tags: [webshell, auth]
+
+  - id: shell.reverse_connect
+    description: outbound shell connection primitives
+    type: regex
+    weight: 34
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module, py, rb, pl, cgi, sh]
+    patterns:
+      - 'fsockopen\s*\(\s*["'']?[\w.\-]+["'']?\s*,\s*(4444|1337|31337|8080|9001|1234)'
+      - '/dev/tcp/'
+      - 'bash\s+-i\s*[>&]'
+      - 'nc\s+-e\s+/bin/(ba)?sh'
+      - 'socket\.socket\([^)]*\)[^;]{0,80}(connect|SOCK_STREAM)'
+    tags: [backdoor, reverse-shell]
+
+  - id: shell.crypto_miner
+    description: cryptomining indicators
+    type: regex
+    weight: 30
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, js, mjs, html, htm, sh, py, pl, txt]
+    patterns:
+      - '\b(xmrig|minerd|cpuminer|cryptonight|stratum\+tcp)\b'
+      - 'coinhive|coin-hive'
+      - '\bmonero\b|\bwallet_address\b.*\bxmr\b'
+    tags: [malware, miner]
+
+  - id: shell.spam_mailer
+    description: bulk mail or spam relay code
+    type: regex
+    weight: 18
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, inc, sh, py, pl]
+    patterns:
+      - '\bmail\s*\(\s*\$_'
+      - 'for\s*\([^)]{0,40}\)\s*\{[^}]{0,200}\bmail\s*\('
+      - '\b(smtp_user|smtp_pass|sendmail_path)\b[^;\n]{0,60}\$_'
+    tags: [malware, spam]
+
+  - id: shell.htaccess_php_handler
+    description: handler directive that executes non-PHP files as PHP
+    type: regex
+    weight: 38
+    flags: i
+    file_types: [htaccess, conf, cfg, ini]
+    patterns:
+      - 'Add(Type|Handler)\s+\S+\s+\.(jpg|jpeg|png|gif|bmp|ico|txt|zip|pdf)'
+      - 'AddHandler\s+\S*(php|phps|cgi)\s+\S*\.(jpg|png|gif|txt)'
+      - 'php_value\s+auto_(prepend|append)_file'
+      - 'SetHandler\s+\S*php'
+      - 'Options\s+.*\+?ExecCGI'
+      - 'php_value\s+(allow_url_include|disable_functions)\b'
+    tags: [htaccess, rce]
+
+  - id: shell.htaccess_rewrite_hijack
+    description: rewrite rule funnelling all traffic to one file
+    type: regex
+    weight: 20
+    flags: i
+    file_types: [htaccess, conf, cfg, ini]
+    patterns:
+      - 'RewriteRule\s+\^?\.?\*?\s+\S*\.(php|jpg|png|gif)\s*\[?[A-Z,]*\]?'
+      - 'Rewrite(Cond|Rule)[^;\n]{0,120}(eval|base64|\$_GET|\$_POST)'
+    tags: [htaccess, backdoor]
+
+  - id: shell.user_ini
+    description: .user.ini auto-prepend directive
+    type: regex
+    weight: 30
+    flags: i
+    file_types: [user.ini, ini]
+    patterns:
+      - 'auto_prepend_file\s*='
+      - 'auto_append_file\s*='
+    tags: [php.ini, rce]
+
+  - id: shell.base64_in_html
+    description: PHP payload hidden in an otherwise static file
+    type: regex
+    weight: 34
+    flags: i
+    file_types: [html, htm, js, mjs, txt, css, xml, svg]
+    patterns:
+      - '<?php'
+      - 'eval\s*\(\s*(base64_decode|gzinflate)\s*\('
+      - '\$_(GET|POST|REQUEST|COOKIE)\s*\['
+    tags: [hidden-php]
+
+  - id: shell.suspicious_eval_call
+    description: indirection used to call a function whose name is built at runtime
+    type: regex
+    weight: 20
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - '\$[A-Za-z_]\w*\s*=\s*["''](system|exec|shell_exec|passthru|popen|eval|assert)["'']'
+      - 'call_user_func\s*\(\s*\$'
+      - 'array_map\s*\(\s*["'']?(system|exec|shell_exec|assert|eval)'
+      - 'create_function\s*\(\s*["'']'
+    tags: [php, rce]

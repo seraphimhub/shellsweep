@@ -1,0 +1,78 @@
+# PHP constructs that turn data into code or commands.
+#
+# Weights are deliberately restrained. Every one of these functions appears in
+# legitimate applications, so on its own a match is a hint, not a verdict. The
+# scanner adds these weights together and only escalates when several
+# independent signals agree, or when a heuristic such as taint flow fires.
+version: 1
+rules:
+  - id: php.command_exec
+    description: shell command execution function
+    type: regex
+    weight: 15
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - '\b(system|shell_exec|passthru|proc_open|popen|pcntl_exec|exec)\s*\('
+    tags: [php, rce]
+
+  - id: php.eval
+    description: eval or assert on a runtime value
+    type: regex
+    weight: 25
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - '\b(eval|assert|create_function)\s*\('
+    tags: [php, rce]
+
+  - id: php.input_to_sink
+    description: superglobal flows straight into an execution or file function
+    type: regex
+    weight: 40
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - '\$_(GET|POST|REQUEST|COOKIE|FILES)\s*\[[^\]]{0,40}\][^;\n]{0,100}\b(eval|assert|system|shell_exec|passthru|proc_open|popen|exec|include|require|create_function|call_user_func)\s*\('
+      - '\b(eval|assert|system|shell_exec|passthru|proc_open|popen|exec)\s*\(\s*\$_(GET|POST|REQUEST|COOKIE|FILES)'
+    tags: [php, rce, taint]
+
+  - id: php.dynamic_call
+    description: function invoked through a variable name
+    type: regex
+    weight: 20
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - '\$[A-Za-z_]\w*\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)'
+    tags: [php, obfuscation]
+
+  - id: php.preg_replace_e
+    description: preg_replace with the /e modifier evaluates its replacement
+    type: regex
+    weight: 30
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - 'preg_replace\s*\(\s*[^)]{0,80}/e[^)]{0,20}\)'
+    tags: [php, rce]
+
+  - id: php.unserialize_input
+    description: unserialize of user-controlled data
+    type: regex
+    weight: 20
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - 'unserialize\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)'
+      - 'unserialize\s*\(\s*base64_decode\s*\('
+    tags: [php, deserialization]
+
+  - id: php.backtick_exec
+    description: command substitution through backticks
+    type: regex
+    weight: 18
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
+      - '=\s*`[^`\n]{2,120}`\s*;'
+    tags: [php, rce]

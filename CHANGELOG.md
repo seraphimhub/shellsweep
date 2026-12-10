@@ -18,7 +18,40 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
   can destroy evidence or break a live site.
 - **Numeric exit codes** (`0` clean, `1` findings, `2` error) so the tool drops
   into cron and CI without parsing output.
+- **Tune against a clean corpus, not against the samples.** Raising detection is
+  easy and staying usable is hard. Every weight change is measured against a
+  legitimate WordPress tree as well: a rule that cannot tell a framework apart
+  from a shell costs an operator more, in the noise it produces, than a missed
+  sample costs them.
+- **Execution sinks outrank file sinks.** Every framework reads a request
+  parameter and hands it to `include` or `file_put_contents` somewhere.
+  Treating that as equivalent to `eval` made whole CMS trees look compromised,
+  so input reaching a file sink scores a fraction of input reaching an execution
+  sink.
+- **The PHP heuristics are scoped to PHP.** Taint flow and obfuscation look for
+  superglobals, variable variables, and `chr()` chains, none of which mean
+  anything in a bundled script: `$$t` is a variable variable in PHP and a
+  minifier's name in JavaScript. Those passes run only on files carrying a PHP
+  open tag. The entropy check is language neutral and still runs on every text
+  file, which is how an injected blob in a script gets caught.
+- **Checksum verification is kept separate from heuristics.** `--wordpress`
+  reports a factual answer about core files; heuristics are guesses and are not
+  allowed to borrow the confidence of the checksum result.
 
 ### Added
 
-- Project scaffold: src layout, packaging metadata, CI workflow.
+- `hunt`: file walker with size, type, exclude, and symlink handling, and a
+  YAML/JSON rule engine that validates ids, types, and regular expressions on
+  load.
+- `hunt`: layered scoring over content rules, heuristics (taint flow,
+  obfuscation, entropy), and file context (location, filename, permissions,
+  magic bytes versus extension).
+- `hunt`: WordPress core checksum verification against `api.wordpress.org`
+  (`--wordpress`, `--wp-locale`).
+- `hunt`: access-log correlation (`--access-log`) and baseline/diff runs
+  (`--baseline`, `--diff`).
+- `exposed`: sensitive-path catalogue with a per-path content validator, soft-404
+  detection, and a rate-limited client that sends `GET` only.
+- Reporters: colour terminal table, `--json`, and SARIF 2.1.0.
+- CLI with stable exit codes, plus a GitHub Actions workflow running lint and
+  tests on Python 3.9 through 3.13.

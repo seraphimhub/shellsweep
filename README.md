@@ -83,7 +83,7 @@ MEDIUM     44  wp-content/cache/block.php
 Scan complete
   root:     /var/www/html
   scanned:  1842 file(s) in 0.41s
-  rules:    42 loaded
+  rules:    28 loaded
   skipped:  17 by type, 3 by size, 2 excluded dir(s), 0 symlink(s), 0 unreadable
   findings: 1 high  1 medium  0 low
 Access log: 4 request(s) matched flagged file(s).
@@ -238,16 +238,23 @@ These are stable so the tool can run from cron or CI without parsing output.
 
 Measured on a local corpus, not a guarantee:
 
-| Corpus | Files scanned | Detected at default threshold | False positives at default threshold |
-| --- | --- | --- | --- |
-| Public PHP web shell collections | 2035 | see below | — |
-| WordPress 6.8.2 core + bundled Akismet | 2912 | — | see below |
+| Corpus | Files scanned | Reported at ≥25 | ≥40 | ≥60 (high) |
+| --- | --- | --- | --- | --- |
+| Public PHP web shell collections | 2035 | 914 | 797 | 671 |
+| WordPress 6.8.2 core + bundled Akismet | 2912 | 13 | 3 | 0 |
+
+On the clean tree that is 13 files (0.4%) reaching medium and none reaching
+high, which is the point of the scoring model: WordPress core, the libraries it
+bundles, and a bundled plugin all stay under the level that would wake someone
+up. The shell corpus is a mixed collection of samples in several languages, so
+its counts are an upper bound on the shells it holds rather than a per-file
+detection rate.
 
 Reproduce with:
 
 ```bash
-shellsweep hunt ~/lab/samples/real --json --min-score 25
-shellsweep hunt ~/lab/clean/wordpress --json --min-score 25
+shellsweep hunt /path/to/shell-samples --json --min-score 25
+shellsweep hunt /path/to/wordpress --json --min-score 25
 ```
 
 The sample corpus is kept outside this repository. It contains real malware and

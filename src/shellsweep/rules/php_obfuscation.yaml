@@ -67,14 +67,19 @@ rules:
       - '(chr\s*\(\s*\d{1,3}\s*\)\s*\.\s*){5,}'
     tags: [php, obfuscation]
 
+  # A backdoor gate looks like: isset($_GET['x']) && $_GET['x'] == 'secret'.
+  # The comparison is what makes it a gate; a bare isset() ternary is ordinary
+  # defensive input handling and must not match. That is why the pattern
+  # requires an actual comparison operator against a literal.
   - id: php.obfuscation.globals_gate
-    description: access gated on a magic GET parameter
+    description: request parameter compared against a literal as an access gate
     type: regex
     weight: 20
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
-      - 'isset\s*\(\s*\$_(GET|POST|REQUEST)\s*\[\s*["'']?\w{1,20}["'']?\s*\]\s*\)\s*(and|&&|\?|\))'
+      - '\$_(GET|POST|REQUEST|COOKIE)\s*\[\s*["'']?\w{1,24}["'']?\s*\]\s*(===?|!==?)\s*["''][^"'']{1,64}["'']'
+      - 'isset\s*\(\s*\$_(GET|POST|REQUEST)\s*\[[^\]]{1,40}\]\s*\)\s*(and|&&)\s*\$_(GET|POST|REQUEST)'
     tags: [php, backdoor]
 
   - id: php.obfuscation.suppressed_errors

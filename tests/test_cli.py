@@ -138,6 +138,14 @@ def test_unreadable_baseline_exits_two(web_root: Path, tmp_path, capsys) -> None
     assert "cannot read baseline" in capsys.readouterr().err
 
 
+def test_malformed_baseline_exits_two_not_a_traceback(web_root: Path, tmp_path, capsys) -> None:
+    """The exit code is part of the interface, so it must hold for bad input."""
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text('{"findings": [{"score": 5}]}', encoding="utf-8")
+    assert main(["hunt", str(web_root), "--diff", str(baseline)]) == EXIT_ERROR
+    assert "cannot read baseline" in capsys.readouterr().err
+
+
 def test_access_log_adds_request_counts(web_root: Path, tmp_path, capsys) -> None:
     log = tmp_path / "access.log"
     log.write_text(

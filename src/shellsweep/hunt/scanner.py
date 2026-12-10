@@ -472,16 +472,45 @@ def write_baseline(result: ScanResult, path: Path | str) -> None:
 
 
 def load_baseline(path: Path | str) -> list[Finding]:
-    """Read a baseline document back into lightweight findings."""
+    """Read a baseline document back into lightweight findings.
+
+    A baseline is JSON that a human may hand-edit or a backup may truncate, so
+    every shape error is reported as a :class:`ValueError` naming the file. The
+    caller catches that and exits 2; letting a ``KeyError`` or ``TypeError``
+    escape instead would print a traceback and violate the documented exit
+    codes.
+
+    Raises:
+        OSError: the file could not be read.
+        ValueError: the document is not a valid baseline.
+    """
     import json
 
-    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    source = Path(path)
+    text = source.read_text(encoding="utf-8")
+    try:
+        document = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"baseline is not valid JSON: {exc}") from exc
+
+    if not isinstance(document, dict):
+        raise ValueError("baseline top level must be an object")
+    items = document.get("findings", [])
+    if not isinstance(items, list):
+        raise ValueError("baseline 'findings' must be a list")
+
     baseline: list[Finding] = []
-    for item in document.get("findings", []):
+    for index, item in enumerate(items):
+        if not isinstance(item, dict) or "path" not in item:
+            raise ValueError(f"baseline finding #{index} needs a 'path'")
+        try:
+            score = int(item.get("score", 0))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"baseline finding #{index} has a non-numeric score") from exc
         baseline.append(
             Finding(
                 path=str(item["path"]),
-                score=int(item.get("score", 0)),
+                score=score,
                 level=str(item.get("level", LEVEL_LOW)),
             )
         )

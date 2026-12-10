@@ -298,3 +298,28 @@ def test_baseline_round_trip(make_tree, ruleset: RuleSet, tmp_path) -> None:
     restored = load_baseline(target)
     assert {finding.path for finding in restored} == {finding.path for finding in result.findings}
     assert restored[0].score == result.findings[0].score
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        "not json at all",
+        "[]",
+        '{"findings": {"a": 1}}',
+        '{"findings": "oops"}',
+        '{"findings": [{"score": 5}]}',
+        '{"findings": [{"path": "a.php", "score": "NaN"}]}',
+    ],
+)
+def test_malformed_baseline_raises_value_error(tmp_path, document: str) -> None:
+    """A baseline is JSON a human may edit, so its shape is not trustworthy.
+
+    Every one of these is either valid JSON or close to it, and each used to
+    escape as a raw ``KeyError`` or ``TypeError``. The CLI catches ValueError
+    and exits 2; it does not catch those, so the operator got a traceback and
+    the documented exit code was wrong.
+    """
+    path = tmp_path / "baseline.json"
+    path.write_text(document, encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_baseline(path)

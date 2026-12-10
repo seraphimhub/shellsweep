@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -36,8 +37,31 @@ ROUTES: dict[str, tuple[int, str, bytes]] = {
 }
 
 
+SLOW_PATH = "/slow.php"
+SLOW_SECONDS = 1.5
+BIG_PATH = "/big.php"
+BIG_ENV_BODY = "".join(f"APP_SETTING_{index}=value-{index}\n" for index in range(300)).encode()
+# A real route, so an oversized body exercises the client's read cap.
+ROUTES[BIG_PATH] = (200, "text/plain", BIG_ENV_BODY)
+SAME_HOST_REDIRECT = "/redirect-same.php"
+OFFSITE_REDIRECT = "/redirect-offsite.php"
+
+
 class Handler(BaseHTTPRequestHandler):
+    # Filled in by the offsite_server fixture: the base URL of a second server
+    # on a different port, standing in for a cross-host redirect target.
+    offsite_base = ""
+
     def do_GET(self) -> None:  # noqa: N802 - http.server API
+        if self.path == SAME_HOST_REDIRECT:
+            self._redirect("/.env")
+            return
+        if self.path == OFFSITE_REDIRECT:
+            self._redirect(f"{Handler.offsite_base}/.env")
+            return
+        if self.path == SLOW_PATH:
+            # Outlive the client timeout without answering a byte.
+            time.sleep(SLOW_SECONDS)
         route = ROUTES.get(self.path)
         if route is None:
             # Everything unknown gets a 200 page that reflects the path, the
@@ -49,7 +73,19 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        self._write(body)
+
+    def _redirect(self, location: str) -> None:
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _write(self, body: bytes) -> None:
+        try:
+            self.wfile.write(body)
+        except OSError:  # the client timed out and closed before we answered
+            pass
 
     def log_message(self, *args) -> None:  # silence test output
         return
@@ -64,6 +100,24 @@ def server():
     try:
         yield f"http://{host}:{port}"
     finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=2)
+
+
+@pytest.fixture
+def offsite_server():
+    """A second local server, so a cross-host redirect can be followed safely."""
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    host, port = httpd.server_address[:2]
+    previous = Handler.offsite_base
+    Handler.offsite_base = f"http://{host}:{port}"
+    try:
+        yield Handler.offsite_base
+    finally:
+        Handler.offsite_base = previous
         httpd.shutdown()
         httpd.server_close()
         thread.join(timeout=2)
@@ -199,3 +253,40 @@ def test_bad_catalogue_kind_is_rejected(tmp_path) -> None:
     catalogue.write_text("version: 1\npaths:\n  - path: x\n    kind: nope\n", encoding="utf-8")
     with pytest.raises(ValueError):
         load_catalogue(catalogue)
+
+
+def write_catalogue(tmp_path, path: str, kind: str):
+    catalogue = tmp_path / "paths.yaml"
+    catalogue.write_text(
+        f"version: 1\npaths:\n  - path: {path}\n    kind: {kind}\n", encoding="utf-8"
+    )
+    return catalogue
+
+
+def test_same_host_redirect_is_followed(server: str, tmp_path) -> None:
+    catalogue = write_catalogue(tmp_path, SAME_HOST_REDIRECT.lstrip("/"), "env")
+    report = check_paths(server, paths_file=catalogue, delay=0)
+    # The 302 lands back on the same host, so the final body is scored.
+    assert [result.path for result in report.results] == [SAME_HOST_REDIRECT.lstrip("/")]
+
+
+def test_cross_host_redirect_is_not_reported(server: str, offsite_server: str, tmp_path) -> None:
+    catalogue = write_catalogue(tmp_path, OFFSITE_REDIRECT.lstrip("/"), "env")
+    report = check_paths(server, paths_file=catalogue, delay=0)
+    # The redirect leaves the target host, so nothing on it can be judged.
+    assert report.results == []
+
+
+def test_slow_response_is_recorded_as_error(server: str, tmp_path) -> None:
+    catalogue = write_catalogue(tmp_path, SLOW_PATH.lstrip("/"), "env")
+    report = check_paths(server, paths_file=catalogue, delay=0, timeout=0.3)
+    assert report.results == []
+    assert any(SLOW_PATH.lstrip("/") in error for error in report.errors)
+
+
+def test_oversized_response_is_truncated(server: str, tmp_path) -> None:
+    catalogue = write_catalogue(tmp_path, BIG_PATH.lstrip("/"), "env")
+    limit = 1024
+    report = check_paths(server, paths_file=catalogue, delay=0, max_bytes=limit)
+    assert [result.path for result in report.results] == [BIG_PATH.lstrip("/")]
+    assert 0 < report.results[0].length <= limit < len(BIG_ENV_BODY)

@@ -1,0 +1,182 @@
+"""Adversarial-input, read-only, and output-sanitisation tests.
+
+Three properties are checked here:
+
+* scanning hostile input stays fast and always terminates (ReDoS);
+* a scan never writes to, moves, or changes a permission on the target tree;
+* nothing a scanned file controls can inject a terminal escape sequence into
+  the report.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import stat
+import time
+from pathlib import Path
+
+import pytest
+
+from shellsweep.cli import main
+from shellsweep.hunt.scanner import RuleSet, scan
+from shellsweep.report import table
+from shellsweep.report.theme import Painter, neutralize
+
+#: Inputs built to trip a backtracking regex: long runs of the characters that
+#: appear in the rule set, nested calls, and huge high-entropy blobs.
+ADVERSARIAL = {
+    "parens.php": "<?php " + "(" * 40_000,
+    "dollars.php": "<?php " + "$" * 40_000,
+    "slashes.php": "<?php " + "\\" * 40_000 + "eval",
+    "nested.php": "<?php " + "gzinflate(base64_decode(" * 2_000,
+    "angles.php": "<?php " + "<" * 40_000,
+    "base64.php": "<?php $x = '" + "A" * 100_000 + "';",
+    "nulls.php": "<?php " + "\x00" * 20_000 + " system($_GET['c']);",
+    "spaces.php": "<?php " + " " * 60_000 + "eval($_POST['x']);",
+    "tags.txt": "<?php " + "<?php " * 10_000,
+    "entropy.php": "<?php $p = '" + "".join(chr(33 + i % 90) for i in range(80_000)) + "';",
+}
+
+#: Wall-clock ceiling for one full scan of the adversarial corpus. The corpus is
+#: deliberately huge; a catastrophic pattern would take minutes, not seconds.
+SCAN_BUDGET_SECONDS = 20.0
+
+
+def _tree_signature(root: Path) -> dict[str, tuple[str, int, float]]:
+    """Hash every file plus its permission bits and mtime."""
+    signature: dict[str, tuple[str, int, float]] = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            signature[f"link:{path.relative_to(root).as_posix()}"] = (os.readlink(path), 0, 0.0)
+            continue
+        if not path.is_file():
+            continue
+        info = path.stat()
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        signature[path.relative_to(root).as_posix()] = (
+            digest,
+            stat.S_IMODE(info.st_mode),
+            info.st_mtime,
+        )
+    return signature
+
+
+@pytest.fixture
+def adversarial_tree(tmp_path: Path) -> Path:
+    for name, body in ADVERSARIAL.items():
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(body.encode("utf-8", "replace"))
+    return tmp_path
+
+
+def test_adversarial_scan_terminates_within_budget(
+    adversarial_tree: Path, ruleset: RuleSet
+) -> None:
+    started = time.monotonic()
+    result = scan(adversarial_tree, ruleset=ruleset, min_score=1)
+    elapsed = time.monotonic() - started
+    assert elapsed < SCAN_BUDGET_SECONDS, f"scan took {elapsed:.1f}s on adversarial input"
+    # The payloads are real shells behind garbage, so at least one must be found.
+    assert result.findings
+
+
+def test_every_bundled_regex_rule_survives_adversarial_input(ruleset: RuleSet) -> None:
+    """A single slow pattern is a denial of service on a cron-driven scanner."""
+    payloads = [body for body in ADVERSARIAL.values()]
+    started = time.monotonic()
+    for rule in ruleset.rules:
+        if rule.type not in ("regex", "path"):
+            continue
+        for payload in payloads:
+            ruleset.match_regex(rule, payload, "sample.php")
+            ruleset.match_path(rule, payload)
+    elapsed = time.monotonic() - started
+    assert elapsed < SCAN_BUDGET_SECONDS, f"rule matching took {elapsed:.1f}s"
+
+
+def test_scan_never_writes_to_the_target(adversarial_tree: Path, ruleset: RuleSet) -> None:
+    before = _tree_signature(adversarial_tree)
+    scan(adversarial_tree, ruleset=ruleset, min_score=1, enable_context=True)
+    after = _tree_signature(adversarial_tree)
+    assert before == after, "scanning modified the target tree"
+
+
+def test_hunt_cli_never_writes_to_the_target(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "site"
+    root.mkdir()
+    (root / "shell.php").write_text("<?php system($_GET['c']);\n", encoding="utf-8")
+    (root / "index.php").write_text("<?php echo 1;\n", encoding="utf-8")
+    before = _tree_signature(root)
+
+    for extra in ([], ["--json"], ["--sarif"], ["-v"]):
+        main(["hunt", str(root), *extra, "--min-score", "1"])
+        capsys.readouterr()
+
+    after = _tree_signature(root)
+    assert before == after, "the hunt command modified the tree it scanned"
+
+
+def test_neutralize_strips_ansi_and_control_characters() -> None:
+    hostile = "\x1b[2K\x1b[31mred\x1b[0m\x07bell\x00nul\x9bdesconly"
+    assert neutralize(hostile) == "redbellnuldesconly"
+    # A tab and a newline are legitimate text; a carriage return is not, since
+    # it can overwrite the line a report has already printed.
+    assert neutralize("a\tb\nc\rd") == "a\tb\ncd"
+    assert neutralize("\x1b]0;title\x07after") == "after"
+
+
+def test_table_output_cannot_carry_terminal_escapes() -> None:
+    from shellsweep.hunt.heuristics import Signal
+    from shellsweep.hunt.scanner import LEVEL_HIGH, Finding
+
+    finding = Finding(
+        path="\x1b[2Kuploads/\x1b[31mevil\x1b[0m.php",
+        score=90,
+        level=LEVEL_HIGH,
+        reasons=[
+            Signal(
+                "heuristic.taint_flow",
+                "system() reached\x1b[8m",
+                50,
+                line=1,
+                excerpt="\x1b[2Ksystem($_GET['c']);\x07\n\x00next",
+            )
+        ],
+        size=64,
+        mtime=1700000000.0,
+    )
+    rendered = table.render_findings([finding], Painter(False), verbose=True)
+    assert "\x1b" not in rendered
+    assert "\x07" not in rendered
+    assert "\x00" not in rendered
+    assert "uploads/evil.php" in rendered
+    # Coloured output paints paths that came from disk, but still betrays no
+    # escape sequence the file supplied.
+    coloured = table.render_findings([finding], Painter(True), verbose=True)
+    assert "[2K" not in coloured
+    assert "[8m" not in coloured
+
+
+def test_truncate_shrinks_long_paths_and_keeps_the_tail() -> None:
+    long_path = "uploads/" + "a" * 200 + "/shell.php"
+    shortened = table._truncate(long_path, 30)
+    assert len(shortened) == 30
+    assert shortened.startswith("...")
+    assert shortened.endswith("shell.php")
+
+
+def test_truncate_handles_a_very_narrow_column() -> None:
+    assert table._truncate("abcdef", 3) == "abc"
+    assert table._truncate("abcdef", 1) == "a"
+
+
+def test_sarif_output_from_the_cli_is_json(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "site"
+    root.mkdir()
+    (root / "shell.php").write_text("<?php system($_GET['c']);\n", encoding="utf-8")
+    main(["hunt", str(root), "--sarif", "--min-score", "1"])
+    document = json.loads(capsys.readouterr().out)
+    assert document["version"] == "2.1.0"

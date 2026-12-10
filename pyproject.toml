@@ -1,8 +1,9 @@
 [build-system]
-# Pinned to the newest hatchling that still writes core metadata 2.4. From 1.30
-# on the backend emits 2.5, which the packaging release twine 6.2 monkeypatches
-# (it caps the allow-list at 2.4), so ``twine check`` rejects the wheel.
-requires = ["hatchling==1.29.0"]
+# Pinned to the newest hatchling that both still writes core metadata 2.4 and
+# runs on Python 3.9, the floor this package claims. From 1.30 on the backend
+# emits 2.5, which twine 6.2 caps at 2.4 in its allow-list, so ``twine check``
+# rejects the wheel; 1.28 and later need Python 3.10.
+requires = ["hatchling==1.27.0"]
 build-backend = "hatchling.build"
 
 [project]

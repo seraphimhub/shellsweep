@@ -21,13 +21,21 @@ def _truncate(text: str, width: int) -> str:
     return "..." + text[-(width - 3) :]
 
 
-def render_findings(findings: Sequence, paintable: Painter, *, verbose: bool = False) -> str:
+def render_findings(
+    findings: Sequence,
+    paintable: Painter,
+    *,
+    verbose: bool = False,
+    access: dict[str, object] | None = None,
+) -> str:
     """Render a list of findings as a table plus a reason breakdown.
 
     Args:
         findings: Objects exposing ``level``, ``score``, ``path`` and ``summary``.
         paintable: Colour helper; pass a disabled painter for plain output.
         verbose: When True, print every reason under each finding.
+        access: Optional mapping of finding path to an access-record object
+            with a ``summary`` attribute, shown under the finding.
     """
     if not findings:
         return paintable("No suspicious files found.", GREEN, BOLD)
@@ -43,6 +51,10 @@ def render_findings(findings: Sequence, paintable: Painter, *, verbose: bool = F
         path = _truncate(finding.path, 70)
         lines.append(f"{level} {score}  {path}")
         lines.append(f"{'':<7} {'':>5}  {paintable(finding.summary, DIM)}")
+
+        record = access.get(finding.path) if access else None
+        if record is not None:
+            lines.append(f"{'':<7} {'':>5}  {paintable('access: ' + record.summary, CYAN)}")
 
         if verbose:
             for reason in finding.reasons:

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .exposed import check_paths as check_exposed
+from .hunt import cms, logs
 from .hunt.scanner import (
     RuleSet,
     diff_findings,
@@ -107,6 +108,24 @@ def _add_hunt_parser(subparsers: argparse._SubParsersAction) -> None:
         "--verbose",
         action="store_true",
         help="list every reason per finding, not just the strongest",
+    )
+    hunt.add_argument(
+        "--wordpress",
+        action="store_true",
+        help="verify WordPress core files against the official checksum API",
+    )
+    hunt.add_argument(
+        "--wp-locale",
+        default="en_US",
+        metavar="LOCALE",
+        help="locale used for the WordPress checksum lookup (default: en_US)",
+    )
+    hunt.add_argument(
+        "--access-log",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="correlate findings with an nginx or Apache access log",
     )
     hunt.add_argument(
         "--baseline",
@@ -217,6 +236,16 @@ def run_hunt(args: argparse.Namespace) -> int:
         print(f"{PROG}: interrupted", file=sys.stderr)
         return EXIT_ERROR
 
+    cms_report = None
+    if args.wordpress:
+        try:
+            cms_report = cms.check_wordpress(args.path, locale=args.wp_locale)
+        except (FileNotFoundError, OSError, ValueError) as exc:
+            print(f"{PROG}: warning: WordPress check skipped: {exc}", file=sys.stderr)
+        else:
+            result.findings.extend(cms_report.findings)
+            result.findings.sort(key=lambda finding: (-finding.score, finding.path))
+
     findings = result.findings
     if args.diff is not None:
         try:
@@ -235,6 +264,14 @@ def run_hunt(args: argparse.Namespace) -> int:
         if not args.json and not args.sarif:
             print(f"Baseline written to {args.baseline} ({len(result.findings)} finding(s)).")
 
+    access = None
+    if args.access_log is not None:
+        try:
+            access = logs.correlate(findings, args.access_log)
+        except OSError as exc:
+            print(f"{PROG}: error: cannot read access log: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+
     if args.sarif:
         document = sarif.build(findings, result.root)
         print(sarif.dumps(document))
@@ -242,15 +279,42 @@ def run_hunt(args: argparse.Namespace) -> int:
         payload = result.as_dict()
         # A diff rewrites the finding list and the level tally, so rebuild both
         # from the post-diff set rather than reporting the raw scan.
-        payload["findings"] = [finding.as_dict() for finding in findings]
+        payload["findings"] = [
+            (
+                {**finding.as_dict(), "access": access[finding.path].as_dict()}
+                if access and finding.path in access
+                else finding.as_dict()
+            )
+            for finding in findings
+        ]
         payload["counts"] = _recount(findings)
         payload["diff_applied"] = args.diff is not None
+        if access is not None:
+            payload["access_log"] = {
+                path: record.as_dict() for path, record in sorted(access.items())
+            }
+        if cms_report is not None:
+            payload["wordpress"] = {
+                "version": cms_report.version,
+                "core_files_verified": cms_report.checksums_checked,
+                "issues": len(cms_report.findings),
+                "errors": cms_report.errors,
+            }
         print(json_report.dumps(json_report.envelope("hunt", payload)))
     else:
         painter = theme.Painter(theme.color_enabled())
-        print(table.render_findings(findings, painter, verbose=args.verbose))
+        print(table.render_findings(findings, painter, verbose=args.verbose, access=access))
         print()
         print(table.render_scan_summary(result, painter))
+        if cms_report is not None:
+            print(
+                f"WordPress {cms_report.version}: "
+                f"{cms_report.checksums_checked} core file(s) verified, "
+                f"{len(cms_report.findings)} issue(s)."
+            )
+        if access is not None:
+            hits = sum(record.count for record in access.values())
+            print(f"Access log: {hits} request(s) matched flagged file(s).")
 
     return EXIT_FINDINGS if findings else EXIT_CLEAN
 

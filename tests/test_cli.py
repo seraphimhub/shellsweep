@@ -138,6 +138,27 @@ def test_unreadable_baseline_exits_two(web_root: Path, tmp_path, capsys) -> None
     assert "cannot read baseline" in capsys.readouterr().err
 
 
+def test_access_log_adds_request_counts(web_root: Path, tmp_path, capsys) -> None:
+    log = tmp_path / "access.log"
+    log.write_text(
+        '203.0.113.7 - - [10/Dec/2026:09:12:44 +0000] "GET /uploads/bad.php HTTP/1.1" '
+        '200 512 "-" "curl/8.4.0"\n',
+        encoding="utf-8",
+    )
+    code = main(["hunt", str(web_root), "--access-log", str(log), "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert code == EXIT_FINDINGS
+    finding = payload["findings"][0]
+    assert finding["access"]["count"] == 1
+    assert payload["access_log"]["uploads/bad.php"]["ips"] == {"203.0.113.7": 1}
+
+
+def test_unreadable_access_log_exits_two(web_root: Path, tmp_path, capsys) -> None:
+    code = main(["hunt", str(web_root), "--access-log", str(tmp_path / "nope.log")])
+    assert code == EXIT_ERROR
+    assert "cannot read access log" in capsys.readouterr().err
+
+
 def test_baseline_file_is_written(web_root: Path, tmp_path, capsys) -> None:
     baseline = tmp_path / "baseline.json"
     main(["hunt", str(web_root), "--baseline", str(baseline)])

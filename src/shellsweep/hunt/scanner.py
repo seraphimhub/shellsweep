@@ -196,7 +196,7 @@ class RuleSet:
 
     def applicable(self, suffix: str) -> Iterable[Rule]:
         for rule in self.rules:
-            if rule.type in ("regex", "path") and rule.applies_to(suffix):
+            if rule.type in ("regex", "path", "entropy") and rule.applies_to(suffix):
                 yield rule
 
     def match_regex(self, rule: Rule, text: str, relative: str) -> list[heur.Signal]:
@@ -238,6 +238,27 @@ class RuleSet:
             )
         ]
 
+    def match_entropy(self, rule: Rule, text: str) -> list[heur.Signal]:
+        """Evaluate an entropy rule: the highest-entropy long token in a file.
+
+        ``threshold`` is in bits per character and ``min_length`` is the
+        shortest token considered. A rule that sets neither falls back to the
+        defaults a contributor would expect from the entropy heuristic.
+        """
+        score, token = heur.max_token_entropy(text, min_length=rule.min_length)
+        if not token or score < rule.threshold:
+            return []
+        line_no = text.count("\n", 0, text.find(token)) + 1
+        return [
+            heur.Signal(
+                rule_id=rule.id,
+                description=rule.description,
+                weight=rule.weight,
+                line=line_no,
+                excerpt=f"{score:.2f} bits/char over {len(token)} chars",
+            )
+        ]
+
 
 def score_file(
     entry: FileEntry,
@@ -276,6 +297,8 @@ def score_file(
             signals.extend(ruleset.match_regex(rule, text, entry.relative))
         elif rule.type == "path":
             signals.extend(ruleset.match_path(rule, entry.relative))
+        elif rule.type == "entropy":
+            signals.extend(ruleset.match_entropy(rule, text))
 
     # Taint flow and obfuscation speak PHP: superglobals, variable variables,
     # chr() chains. Running them over a minified JavaScript bundle only buys

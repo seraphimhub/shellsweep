@@ -117,6 +117,57 @@ def test_missing_rules_directory_raises(tmp_path) -> None:
         load_rules(tmp_path / "does-not-exist")
 
 
+# An entropy rule is documented as supported, so it has to be evaluated. A rule
+# that loads, increments ``rules_loaded`` and then never runs is worse than one
+# that is rejected on load: the contributor sees no error and no effect.
+
+
+def test_entropy_rule_matches_a_high_entropy_token() -> None:
+    rule = Rule(
+        id="custom.blob",
+        description="packed payload",
+        weight=30,
+        type="entropy",
+        threshold=4.5,
+        min_length=40,
+    )
+    text = "<?php $p = 'QWxscnVubmluZ3RoaXNpcybub3RhcmVhbHBheWxvYWRidXRsb29rc2xpa2VvbmU=';"
+    signals = RuleSet([rule]).match_entropy(rule, text)
+    assert [signal.rule_id for signal in signals] == ["custom.blob"]
+    assert signals[0].line == 1
+
+
+def test_entropy_rule_ignores_ordinary_source() -> None:
+    rule = Rule(id="custom.blob", description="packed payload", weight=30, type="entropy")
+    prose = "<?php\n// The quick brown fox jumps over the lazy dog and keeps running.\n"
+    assert RuleSet([rule]).match_entropy(rule, prose) == []
+
+
+def test_entropy_rule_is_evaluated_during_a_scan(make_tree) -> None:
+    """End to end: an entropy rule contributes to a real score."""
+    rules_dir = make_tree(
+        {
+            "custom.yaml": (
+                "version: 1\n"
+                "rules:\n"
+                "  - id: custom.blob\n"
+                "    description: packed payload\n"
+                "    type: entropy\n"
+                "    weight: 30\n"
+                "    threshold: 4.5\n"
+                "    min_length: 40\n"
+            )
+        }
+    )
+    from shellsweep.hunt.scanner import scan
+
+    blob = "QWxscnVubmluZ3RoaXNpcybub3RhcmVhbHBheWxvYWRidXRsb29rc2xpa2VvbmU="
+    root = make_tree({"x.php": f"<?php $p = '{blob}';"})
+    result = scan(root, ruleset=RuleSet.from_directory(rules_dir), min_score=1)
+    assert [finding.path for finding in result.findings] == ["x.php"]
+    assert result.findings[0].score == 30
+
+
 def _matches(ruleset: RuleSet, rule_id: str, text: str, suffix: str = "php") -> bool:
     """Return True when rule ``rule_id`` matches ``text``."""
     rule = next(rule for rule in ruleset.rules if rule.id == rule_id)

@@ -31,7 +31,7 @@ def test_max_token_entropy_finds_long_blob() -> None:
 
 def test_direct_taint_flow_is_detected() -> None:
     signals = h.detect_taint_flow("<?php system($_GET['cmd']);")
-    assert any(signal.rule_id == "heuristic.input_to_sink" for signal in signals)
+    assert any(signal.rule_id == "php.input_to_sink" for signal in signals)
     assert signals[0].weight == 40
 
 
@@ -60,24 +60,24 @@ def test_taint_flow_window_is_bounded() -> None:
 
 def test_eval_on_string_literal_is_detected() -> None:
     signals = h.detect_obfuscation("<?php eval('echo 1;');")
-    assert any(signal.rule_id == "heuristic.eval_string" for signal in signals)
+    assert any(signal.rule_id == "php.eval" for signal in signals)
 
 
 def test_chr_chain_is_detected() -> None:
     chain = "chr(104).chr(101).chr(108).chr(108).chr(111)"
     signals = h.detect_obfuscation(f"<?php $x = {chain};")
-    assert any(signal.rule_id == "heuristic.chr_chain" for signal in signals)
+    assert any(signal.rule_id == "php.obfuscation.hex_blob" for signal in signals)
 
 
 def test_hex_escape_run_is_detected() -> None:
     payload = "\\x68\\x65\\x6c\\x6c\\x6f\\x77\\x6f\\x72\\x6c\\x64"
     signals = h.detect_obfuscation(f'<?php $x = "{payload}";')
-    assert any(signal.rule_id == "heuristic.hex_escapes" for signal in signals)
+    assert any(signal.rule_id == "php.obfuscation.hex_blob" for signal in signals)
 
 
 def test_variable_variable_is_detected() -> None:
     signals = h.detect_obfuscation("<?php $$name = 1;")
-    assert any(signal.rule_id == "heuristic.variable_variable" for signal in signals)
+    assert any(signal.rule_id == "php.obfuscation.variable_variable" for signal in signals)
 
 
 def test_dynamic_include_is_detected() -> None:

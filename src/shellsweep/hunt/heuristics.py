@@ -122,9 +122,6 @@ _RE_VARIABLE_VARIABLE = re.compile(r"\$\$[A-Za-z_\x80-\xff]|\$\{\s*\$")
 #: and a long minified line is not a payload blob.
 _RE_PHP_OPEN = re.compile(r"<\?(?:php|=|\s)", re.IGNORECASE)
 
-# A function name built at runtime, e.g. $f='system'; $f('id');
-_RE_DYNAMIC_CALL = re.compile(r"\$[A-Za-z_]\w*\s*\([^)]*\)\s*;")
-
 # Concatenation of many encoded fragments, a common way to dodge signatures.
 _RE_CONCAT_BLOB = re.compile(r"(?:['\"][A-Za-z0-9+/=]{8,}['\"]\s*\.\s*){4,}")
 
@@ -255,9 +252,10 @@ def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
                 signals.append(
                     Signal(
                         rule_id=(
-                            "heuristic.input_to_sink"
-                            if kind == "exec"
-                            else "heuristic.input_to_file"
+                            # Same construct as the YAML rule of this name, so
+                            # they share an id and one taint flow is never
+                            # scored twice.
+                            "php.input_to_sink" if kind == "exec" else "heuristic.input_to_file"
                         ),
                         description=f"user input flows directly into {func}()",
                         weight=weight,
@@ -322,13 +320,18 @@ def detect_obfuscation(text: str) -> list[Signal]:
             )
         )
 
+    # These ids are the ids of the YAML rule describing the same construct, and
+    # they are shared on purpose: the scoring engine keeps the heaviest entry
+    # per id, so a file holding one hex-escape run cannot collect a rule weight
+    # and a heuristic weight for it. The patterns below are looser than the YAML
+    # ones, so whichever side sees the construct carries the file.
     checks = (
-        (_RE_EVAL_LIKE, "heuristic.eval_string", "eval-like call on a string literal", 20),
-        (_RE_CHR_CHAIN, "heuristic.chr_chain", "chr() chain builds a payload", 25),
-        (_RE_HEX_ESCAPES, "heuristic.hex_escapes", "long run of \\x hex escapes", 12),
+        (_RE_EVAL_LIKE, "php.eval", "eval-like call on a string literal", 20),
+        (_RE_CHR_CHAIN, "php.obfuscation.hex_blob", "chr() chain builds a payload", 25),
+        (_RE_HEX_ESCAPES, "php.obfuscation.hex_blob", "long run of \\x hex escapes", 12),
         (
             _RE_VARIABLE_VARIABLE,
-            "heuristic.variable_variable",
+            "php.obfuscation.variable_variable",
             "variable variable hides a name",
             10,
         ),

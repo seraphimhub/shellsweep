@@ -18,14 +18,19 @@ rules:
       - 'MySQL Web Interface|backconnect|bind ?shell|reverse shell'
     tags: [webshell, signature]
 
+  # A panel reads its command from the request, and the parameter name is the
+  # signature. Only names a panel actually uses are listed: ``action``,
+  # ``file`` and ``dir`` are read by nearly every plugin and theme, and an
+  # earlier version of this rule fired on two of them in a single WordPress
+  # line that only passed a form field around.
   - id: shell.file_browser
-    description: file manager controls typical of a shell panel
+    description: command parameter read straight from the request
     type: regex
     weight: 14
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
-      - '(\$_POST\s*\[\s*["'']?(cmd|command|exec|action|dir|path|file)["'']?\s*\]\s*[^;]{0,60}){2,}'
+      - '\$_(POST|REQUEST|GET)\s*\[\s*["'']?(cmd|command|exec|shell|terminal)["'']?\s*\]'
     tags: [webshell]
 
   - id: shell.obfuscated_payload_vars
@@ -44,7 +49,11 @@ rules:
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
-      - '(md5|sha1)\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)'
+      # Hashing a request value is ordinary code: WordPress hashes the posted
+      # address to build a password-reset token. It is a bypass only when the
+      # digest is compared against a fixed value, the same reasoning the gate
+      # rule in php_obfuscation.yaml follows.
+      - '(md5|sha1)\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)[^;\n]{0,120}(===?|!==?)'
       - '\$_SESSION\s*\[\s*["'']?(logged|auth|admin|login|user)["'']?\s*\]\s*=\s*(1|true|["'']\w*["''])'
     tags: [webshell, auth]
 
@@ -124,18 +133,34 @@ rules:
       - 'auto_append_file\s*='
     tags: [php.ini, rce]
 
-  - id: shell.base64_in_html
-    description: PHP payload hidden in an otherwise static file
+  # A payload hidden in a file that is not PHP: the tag alone is not enough,
+  # the code behind it is what makes the file executable.
+  - id: shell.php_in_static_file
+    description: PHP code handling a request inside a file that is not PHP
     type: regex
     weight: 34
     flags: i
     file_types: [html, htm, js, mjs, txt, css, xml, svg]
     patterns:
-      # Escaped on purpose: a bare ``<?php`` would be read as an optional
-      # literal ``<`` followed by ``php`` and match every mention of PHP.
-      - '<\?php'
-      - 'eval\s*\(\s*(base64_decode|gzinflate)\s*\('
-      - '\$_(GET|POST|REQUEST|COOKIE)\s*\['
+      # The tag is escaped on purpose: a bare ``<?`` would be read as an
+      # optional literal ``<`` followed by anything and match ordinary markup.
+      - '<\?php[^>]{0,120}?(base64_decode|eval|assert|system|shell_exec|passthru|popen)\s*\('
+      - '<\?(php|=)\s*[^>]{0,80}?\$_(GET|POST|REQUEST|COOKIE)\s*\['
+    tags: [hidden-php]
+
+  # An open tag with nothing behind it is weak evidence. Documentation, code
+  # samples and template snippets mention it constantly: WordPress ships a
+  # JavaScript file whose doc comment contains ``<?php echo wp_customize_url();
+  # ?>``. The weight sits below the reporting threshold, so the tag only counts
+  # towards a file that already looks wrong for another reason.
+  - id: shell.php_tag_in_static_file
+    description: PHP open tag in a file that is not named PHP
+    type: regex
+    weight: 18
+    flags: i
+    file_types: [html, htm, js, mjs, txt, css, xml, svg]
+    patterns:
+      - '<\?php[\s;]'
     tags: [hidden-php]
 
   - id: shell.suspicious_eval_call

@@ -84,7 +84,7 @@ MEDIUM     44  wp-content/cache/block.php
 Scan complete
   root:     /var/www/html
   scanned:  1842 file(s) in 0.41s
-  rules:    28 loaded
+  rules:    29 loaded
   skipped:  17 by type, 3 by size, 2 excluded dir(s), 0 symlink(s), 0 unreadable
   findings: 1 high  1 medium  0 low
 Access log: 4 request(s) matched flagged file(s).

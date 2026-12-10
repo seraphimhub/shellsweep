@@ -68,7 +68,10 @@ rules:
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
-      - 'preg_replace\s*\(\s*[^)]{0,80}/e[^)]{0,20}\)'
+      # The modifier lives inside the pattern argument, so a quoted pattern is
+      # required. Without that, ``preg_replace(//e)`` written in a comment
+      # counted as a match.
+      - 'preg_replace\s*\(\s*["'']\s*[^"'']{1,200}/[a-z]*e[a-z]*["'']'
     tags: [php, rce]
 
   - id: php.unserialize_input

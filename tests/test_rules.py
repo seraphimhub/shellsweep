@@ -115,3 +115,46 @@ def test_path_rule_negate_inverts_match() -> None:
 def test_missing_rules_directory_raises(tmp_path) -> None:
     with pytest.raises(FileNotFoundError):
         load_rules(tmp_path / "does-not-exist")
+
+
+def _matches(ruleset: RuleSet, rule_id: str, text: str, suffix: str = "php") -> bool:
+    """Return True when rule ``rule_id`` matches ``text``."""
+    rule = next(rule for rule in ruleset.rules if rule.id == rule_id)
+    return bool(ruleset.match_regex(rule, text, f"sample.{suffix}"))
+
+
+# The four cases below are false positives found by scanning an unmodified
+# WordPress tree with the first rule set. Each one is real framework code that
+# no longer matches, followed by the shape the rule is meant to catch.
+
+
+def test_preg_replace_e_ignores_a_comment_mention(ruleset: RuleSet) -> None:
+    """wp-includes/kses.php explains ``preg_replace(//e)`` in a comment."""
+    comment = "<?php\n/* The quoting from `preg_replace(//e)` requires it. */\n"
+    assert not _matches(ruleset, "php.preg_replace_e", comment)
+    assert _matches(ruleset, "php.preg_replace_e", "<?php $x = preg_replace('/a(.*)/e', 'b', $c);")
+
+
+def test_hashing_a_request_value_is_not_an_auth_bypass(ruleset: RuleSet) -> None:
+    """wp-includes/user.php hashes a posted address to build a reset token."""
+    ordinary = "<?php $hash = md5( $_POST['email'] . time() . wp_rand() );"
+    assert not _matches(ruleset, "shell.auth_bypass", ordinary)
+    gate = "<?php if ( md5($_GET['p']) == '5f4dcc3b5aa765d61d8327deb882cf99' ) {"
+    assert _matches(ruleset, "shell.auth_bypass", gate)
+
+
+def test_generic_form_fields_are_not_panel_controls(ruleset: RuleSet) -> None:
+    """akismet reads $_POST['action'] twice on one line."""
+    form = "<?php if ( isset( $_POST['action'] ) && in_array( $_POST['action'], $a ) ) {"
+    assert not _matches(ruleset, "shell.file_browser", form)
+    assert _matches(ruleset, "shell.file_browser", "<?php $cmd = $_POST['cmd'];")
+
+
+def test_php_tag_in_a_doc_comment_is_not_a_hidden_payload(ruleset: RuleSet) -> None:
+    """wp-includes/js/customize-loader.js quotes a PHP snippet in a comment."""
+    doc = ' * e.g. <a href="<?php echo wp_customize_url(); ?>">Open</a>\n'
+    assert not _matches(ruleset, "shell.php_in_static_file", doc, suffix="js")
+    assert _matches(ruleset, "shell.php_tag_in_static_file", doc, suffix="js")
+
+    payload = 'GIF89a<?php eval(base64_decode($_POST["x"])); ?>'
+    assert _matches(ruleset, "shell.php_in_static_file", payload, suffix="txt")

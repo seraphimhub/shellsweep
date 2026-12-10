@@ -46,6 +46,9 @@ rules:
       - '\bstr_rot13\s*\('
     tags: [php, obfuscation]
 
+  # A framework that stores a value with a dynamic name is ordinary PHP. The
+  # weight is deliberately small because the same construct is a few characters
+  # in a shell too, and it only carries a file when something else fired.
   - id: php.obfuscation.variable_variable
     description: variable variable or dynamic constant lookup
     type: regex
@@ -56,6 +59,9 @@ rules:
       - '\$\{\s*\$'
     tags: [php, obfuscation]
 
+  # Real source files hold a \x escape or a chr() chain here and there, so the
+  # run has to be long: sixteen escapes in a row, or six chr() calls joined by
+  # concatenation, is a string being built to hide from a reader.
   - id: php.obfuscation.hex_blob
     description: long run of hex escapes or numeric char codes
     type: regex

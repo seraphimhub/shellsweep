@@ -128,10 +128,64 @@ _RE_CONCAT_BLOB = re.compile(r"(?:['\"][A-Za-z0-9+/=]{8,}['\"]\s*\.\s*){4,}")
 _RE_EVAL_LIKE = re.compile(r"\b(?:eval|assert|create_function)\s*\(\s*['\"]", re.IGNORECASE)
 _RE_GOBAL_REQ = re.compile(r"\b(?:include|require)(?:_once)?\s*\(?\s*\$", re.IGNORECASE)
 
+#: A PHP open tag that begins a line. No media or archive format has a comment
+#: syntax that would quote one, so a line-leading tag in such a file is source,
+#: not documentation.
+_RE_PHP_TAG_LINE_START = re.compile(r"(?m)^[ \t]*<\?(?:php\b|=|\s)")
+
+#: eval() fed by a decoder: a payload rather than a stray tag in a document.
+_RE_EVAL_DECODED = re.compile(
+    r"\b(?:eval|assert|create_function)\s*\(\s*"
+    r"(?:base64_decode|gzinflate|gzuncompress|gzdecode|str_rot13|urldecode)\s*\(",
+    re.IGNORECASE,
+)
+
 
 def looks_like_php(text: str) -> bool:
     """Return True when ``text`` contains a PHP open tag."""
     return _RE_PHP_OPEN.search(text) is not None
+
+
+def detect_embedded_php(text: str, suffix: str = "") -> list[Signal]:
+    """Flag PHP source inside a file whose extension claims a media format.
+
+    The scanner reads media and archive files as bytes rather than as source,
+    so no content rule runs over them; this is the one content check that does.
+    The polyglot case - a valid image header followed by PHP - is reported
+    separately and weighs more, because the header is proof the file was built
+    to pass a format check. This covers the simpler evasion: a shell renamed
+    ``avatar.jpg`` with no header at all, which every extension filter and MIME
+    check lets through.
+
+    An open tag on its own is not enough. The file must show one of the three
+    shapes the ``shell.php_in_static_file`` rule looks for - a tag that starts a
+    line, a request superglobal, or ``eval`` of a decoded payload - because an
+    archive can carry the bytes of a tag inside a legitimate document.
+    """
+    if not looks_like_php(text):
+        return []
+    if not (
+        _RE_PHP_TAG_LINE_START.search(text)
+        or _RE_INPUT.search(text)
+        or _RE_EVAL_DECODED.search(text)
+    ):
+        return []
+
+    lowered = text.lower()
+    index = lowered.find("<?php")
+    if index < 0:
+        index = lowered.find("<?=")
+    line_no = text.count("\n", 0, index) + 1 if index >= 0 else 0
+    shown = f"'.{suffix}'" if suffix else "a media extension"
+    return [
+        Signal(
+            rule_id="heuristic.php_in_binary_file",
+            description=f"PHP source inside a file named {shown}",
+            weight=40,
+            line=line_no,
+            excerpt=excerpt_at(text, line_no) if line_no else "",
+        )
+    ]
 
 
 def shannon_entropy(text: str) -> float:
@@ -411,6 +465,7 @@ __all__ = [
     "USER_INPUT_SOURCES",
     "Signal",
     "dangerous_call_names",
+    "detect_embedded_php",
     "detect_high_entropy",
     "detect_obfuscation",
     "detect_taint_flow",

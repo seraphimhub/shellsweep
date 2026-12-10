@@ -263,6 +263,10 @@ def score_file(
         for rule in ruleset.applicable(suffix):
             if rule.type == "path":
                 signals.extend(ruleset.match_path(rule, entry.relative))
+        # Source rules are skipped over compressed bytes, but PHP source in a
+        # media or archive file is the evasion the extension filter cannot see,
+        # so that one construct is looked for by hand.
+        signals.extend(heur.detect_embedded_php(text, suffix))
         if enable_context:
             signals.extend(context_mod.context_signals(entry, head, text, now=now))
         return signals

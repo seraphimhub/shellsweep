@@ -181,6 +181,39 @@ def test_polyglot_image_is_flagged(make_tree, ruleset: RuleSet) -> None:
     assert any(finding.path == "uploads/logo.png" for finding in result.findings)
 
 
+def test_php_renamed_to_an_image_extension_is_flagged(make_tree, ruleset: RuleSet) -> None:
+    """A shell renamed ``avatar.jpg`` carries no header to give it away.
+
+    Every check the scanner has for media files looks at the header, so without
+    a content pass a renamed shell is invisible: the extension filter, the MIME
+    check and the polyglot rule all let it through. This is the shape that must
+    still reach the report.
+    """
+    root = make_tree({"uploads/avatar.jpg": "<?php $c = $_POST['c'];\nsystem($c);\n"})
+    result = scan(root, ruleset=ruleset, min_score=DEFAULT_THRESHOLD)
+    assert [finding.path for finding in result.findings] == ["uploads/avatar.jpg"]
+
+
+def test_php_renamed_to_an_archive_extension_is_flagged(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"files/site.zip": "<?php eval(gzinflate(base64_decode($_GET['p'])));\n"})
+    result = scan(root, ruleset=ruleset, min_score=DEFAULT_THRESHOLD)
+    assert [finding.path for finding in result.findings] == ["files/site.zip"]
+
+
+def test_a_media_mention_of_php_is_not_an_embedded_shell(make_tree, ruleset: RuleSet) -> None:
+    """Bytes that merely contain a tag are not source.
+
+    An archive holding a document about PHP will carry the text ``<?php``. The
+    embedded-source check requires a tag that starts a line, a request
+    superglobal, or ``eval`` of a decoder, so a quoted example stays quiet.
+    """
+    prose = "Deploying: see the guide, which shows <?php echo 'hi'; ?> inline.\n"
+    root = make_tree({"files/readme.txt": prose, "assets/logo.gif": prose})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    reasons = [reason.rule_id for finding in result.findings for reason in finding.reasons]
+    assert "heuristic.php_in_binary_file" not in reasons
+
+
 def test_binary_sniffing_can_be_narrowed_by_extension(make_tree, ruleset: RuleSet) -> None:
     root = make_tree({"uploads/logo.png": "GIF89a<?php echo 1;\n"})
     result = scan(root, ruleset=ruleset, min_score=1, extensions=frozenset({"php"}))

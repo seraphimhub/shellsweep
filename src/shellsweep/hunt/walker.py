@@ -46,6 +46,23 @@ NOISE_NAMES = frozenset(
     }
 )
 
+#: Media and archive formats that are not scannable as text.
+#:
+#: These are still walked on purpose. A polyglot shell is a valid image header
+#: followed by PHP, so the file's extension tells us nothing - only its bytes
+#: do. The walker emits these with ``binary=True`` and the scanner content-
+#: sniffs the header rather than reading them as source.
+BINARY_EXTENSIONS = frozenset(
+    {
+        "jpg", "jpeg", "png", "gif", "bmp", "webp", "ico", "tif", "tiff",
+        "svgz", "mp3", "mp4", "avi", "mov", "wav", "flac", "ogg", "mkv",
+        "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "tar",
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+        "ttf", "otf", "woff", "woff2", "eot",
+        "so", "dll", "exe", "bin", "dat", "class", "jar", "war",
+    }
+)
+
 #: Refuse to open anything larger than this; a scanner should not read a
 #: 200 MB error log into memory.
 DEFAULT_MAX_BYTES = 2 * 1024 * 1024
@@ -86,6 +103,7 @@ class FileEntry:
     mode: int
     suffix: str
     is_symlink: bool = False
+    binary: bool = False
 
     @property
     def mode_octal(self) -> str:
@@ -103,6 +121,8 @@ class Walker:
         max_bytes: Skip files larger than this.
         follow_symlinks: Follow symlinked directories (off by default; this is
             what prevents symlink loops).
+        sniff_binaries: Also emit media and archive files so the scanner can
+            inspect their headers for embedded PHP.
         stats: Populated as the walk proceeds.
     """
 
@@ -111,6 +131,7 @@ class Walker:
     excludes: frozenset[str] = DEFAULT_EXCLUDES
     max_bytes: int = DEFAULT_MAX_BYTES
     follow_symlinks: bool = False
+    sniff_binaries: bool = True
     stats: WalkStats = field(default_factory=WalkStats)
 
     def walk(self) -> Iterator[FileEntry]:
@@ -163,7 +184,12 @@ class Walker:
                 continue
 
             suffix = self._suffix(lower_name)
-            if self.extensions and suffix not in self.extensions:
+            is_binary = suffix in BINARY_EXTENSIONS
+            if (
+                self.extensions
+                and suffix not in self.extensions
+                and not (self.sniff_binaries and is_binary)
+            ):
                 self.stats.skipped_type += 1
                 continue
 
@@ -189,6 +215,7 @@ class Walker:
                 mode=stat.st_mode,
                 suffix=suffix,
                 is_symlink=is_symlink,
+                binary=is_binary,
             )
 
     @staticmethod

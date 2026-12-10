@@ -50,6 +50,11 @@ THRESHOLD_HIGH = 60
 #: to be meaningful, so it is skipped below this size.
 MIN_SIZE_FOR_ENTROPY = 1024
 
+#: How much of a media or archive file to read when looking for an embedded
+#: payload. Payloads are appended right after the header, so a few kilobytes
+#: is generous; reading further would only add I/O on large assets.
+MAGIC_WINDOW = 8192
+
 _FLAG_MAP = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL, "x": re.VERBOSE}
 
 
@@ -243,9 +248,24 @@ def score_file(
     enable_context: bool = True,
     now: float | None = None,
 ) -> list[heur.Signal]:
-    """Collect every signal for one file. Returns an empty list when clean."""
+    """Collect every signal for one file. Returns an empty list when clean.
+
+    Media and archive files take a different route. Running source-code rules
+    and entropy analysis over compressed data produces nothing but noise (every
+    JPEG is "high entropy"), so for those files only the header is inspected,
+    which is exactly where an embedded payload would show up.
+    """
     signals: list[heur.Signal] = []
     suffix = entry.suffix
+
+    if entry.binary:
+        # Path rules still apply - the filename itself can be the disguise.
+        for rule in ruleset.applicable(suffix):
+            if rule.type == "path":
+                signals.extend(ruleset.match_path(rule, entry.relative))
+        if enable_context:
+            signals.extend(context_mod.context_signals(entry, head, text, now=now))
+        return signals
 
     for rule in ruleset.applicable(suffix):
         if rule.type == "regex":
@@ -319,16 +339,30 @@ def scan(
     errors: list[str] = []
 
     for entry in walker.walk():
-        text = read_text(entry.path, walker.max_bytes)
-        if text is None:
-            walker.stats.skipped_unreadable += 1
-            errors.append(f"unreadable: {entry.relative}")
-            continue
-
-        try:
-            head = entry.path.open("rb").read(512)
-        except OSError:
-            head = text[:512].encode("utf-8", errors="replace")
+        if entry.binary:
+            # Read only the header plus a small window; the remainder of a JPEG
+            # or a zip carries no evidence and can be very large.
+            try:
+                with entry.path.open("rb") as handle:
+                    raw = handle.read(MAGIC_WINDOW)
+            except OSError:
+                walker.stats.skipped_unreadable += 1
+                errors.append(f"unreadable: {entry.relative}")
+                continue
+            head = raw
+            text = raw.decode("utf-8", errors="replace")
+        else:
+            decoded = read_text(entry.path, walker.max_bytes)
+            if decoded is None:
+                walker.stats.skipped_unreadable += 1
+                errors.append(f"unreadable: {entry.relative}")
+                continue
+            text = decoded
+            try:
+                with entry.path.open("rb") as handle:
+                    head = handle.read(512)
+            except OSError:
+                head = text[:512].encode("utf-8", errors="replace")
 
         signals = score_file(entry, text, head, active_rules, enable_context=enable_context, now=now)
         if not signals:

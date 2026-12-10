@@ -131,7 +131,9 @@ rules:
     flags: i
     file_types: [html, htm, js, mjs, txt, css, xml, svg]
     patterns:
-      - '<?php'
+      # Escaped on purpose: a bare ``<?php`` would be read as an optional
+      # literal ``<`` followed by ``php`` and match every mention of PHP.
+      - '<\?php'
       - 'eval\s*\(\s*(base64_decode|gzinflate)\s*\('
       - '\$_(GET|POST|REQUEST|COOKIE)\s*\['
     tags: [hidden-php]

@@ -147,14 +147,18 @@ def test_generic_form_fields_are_not_panel_controls(ruleset: RuleSet) -> None:
     """akismet reads $_POST['action'] twice on one line."""
     form = "<?php if ( isset( $_POST['action'] ) && in_array( $_POST['action'], $a ) ) {"
     assert not _matches(ruleset, "shell.file_browser", form)
-    assert _matches(ruleset, "shell.file_browser", "<?php $cmd = $_POST['cmd'];")
+    panel = "<?php if ( isset($_POST['cmd']) && isset($_POST['dir']) ) {"
+    assert _matches(ruleset, "shell.file_browser", panel)
 
 
 def test_php_tag_in_a_doc_comment_is_not_a_hidden_payload(ruleset: RuleSet) -> None:
     """wp-includes/js/customize-loader.js quotes a PHP snippet in a comment."""
     doc = ' * e.g. <a href="<?php echo wp_customize_url(); ?>">Open</a>\n'
     assert not _matches(ruleset, "shell.php_in_static_file", doc, suffix="js")
-    assert _matches(ruleset, "shell.php_tag_in_static_file", doc, suffix="js")
+
+    # A shell renamed to .txt keeps its tag opening a line and reads the request.
+    renamed = "<?php\nif($_POST['dir'] == \"\") { $curdir = `pwd`; }\n"
+    assert _matches(ruleset, "shell.php_in_static_file", renamed, suffix="txt")
 
     payload = 'GIF89a<?php eval(base64_decode($_POST["x"])); ?>'
     assert _matches(ruleset, "shell.php_in_static_file", payload, suffix="txt")

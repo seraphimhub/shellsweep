@@ -1,0 +1,46 @@
+name: Publish
+
+# Publishing is manual in effect: nothing here runs until a release is
+# published in the GitHub UI. No token or secret is stored anywhere. The
+# upload authenticates through PyPI Trusted Publishing, which exchanges the
+# job's OIDC token for a short-lived API credential bound to the publisher
+# configured on PyPI for this project. Every action is pinned to a commit SHA
+# so a moved tag cannot change what runs.
+on:
+  release:
+    types: [published]
+
+# The default token is read-only; the publish job widens it below, only for
+# the duration of that job.
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: build and publish to PyPI
+    runs-on: ubuntu-latest
+    # The environment name must match the one the PyPI trusted publisher lists.
+    environment: pypi
+    permissions:
+      id-token: write  # OIDC token the pypa action exchanges with PyPI
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+
+      # Same pins as the dev extra in pyproject.toml, so the artifacts this
+      # workflow builds match the ones CI builds and checks.
+      - name: Install the pinned build and check tools
+        run: pip install build==1.4.4 twine==6.2.0
+
+      - name: Build the distributions
+        run: python -m build
+
+      - name: Check the distribution metadata
+        run: twine check dist/*
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

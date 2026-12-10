@@ -116,6 +116,12 @@ _RE_HEX_ESCAPES = re.compile(r"(?:\\x[0-9a-fA-F]{2}){8,}")
 # $$var / ${$var}: variable variables hide the real name of the callee.
 _RE_VARIABLE_VARIABLE = re.compile(r"\$\$[A-Za-z_\x80-\xff]|\$\{\s*\$")
 
+#: A PHP open tag. PHP code carries one whatever the file is named, while a
+#: minified JavaScript bundle never does. The PHP-shaped heuristics are gated
+#: on this: ``$$t`` in a bundle is a minifier's name, not a variable variable,
+#: and a long minified line is not a payload blob.
+_RE_PHP_OPEN = re.compile(r"<\?(?:php|=|\s)", re.IGNORECASE)
+
 # A function name built at runtime, e.g. $f='system'; $f('id');
 _RE_DYNAMIC_CALL = re.compile(r"\$[A-Za-z_]\w*\s*\([^)]*\)\s*;")
 
@@ -124,6 +130,11 @@ _RE_CONCAT_BLOB = re.compile(r"(?:['\"][A-Za-z0-9+/=]{8,}['\"]\s*\.\s*){4,}")
 
 _RE_EVAL_LIKE = re.compile(r"\b(?:eval|assert|create_function)\s*\(\s*['\"]", re.IGNORECASE)
 _RE_GOBAL_REQ = re.compile(r"\b(?:include|require)(?:_once)?\s*\(?\s*\$", re.IGNORECASE)
+
+
+def looks_like_php(text: str) -> bool:
+    """Return True when ``text`` contains a PHP open tag."""
+    return _RE_PHP_OPEN.search(text) is not None
 
 
 def shannon_entropy(text: str) -> float:
@@ -394,6 +405,7 @@ __all__ = [
     "detect_taint_flow",
     "excerpt_at",
     "has_user_input",
+    "looks_like_php",
     "max_token_entropy",
     "obfuscation_call_names",
     "shannon_entropy",

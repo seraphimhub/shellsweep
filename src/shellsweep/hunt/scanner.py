@@ -273,8 +273,14 @@ def score_file(
         elif rule.type == "path":
             signals.extend(ruleset.match_path(rule, entry.relative))
 
-    signals.extend(heur.detect_taint_flow(text))
-    signals.extend(heur.detect_obfuscation(text))
+    # Taint flow and obfuscation speak PHP: superglobals, variable variables,
+    # chr() chains. Running them over a minified JavaScript bundle only buys
+    # false positives, so they are limited to files carrying a PHP open tag.
+    # The entropy check is language-neutral and stays on for every text file,
+    # which is how an injected blob in a script is still caught.
+    if heur.looks_like_php(text):
+        signals.extend(heur.detect_taint_flow(text))
+        signals.extend(heur.detect_obfuscation(text))
     if entry.size >= MIN_SIZE_FOR_ENTROPY:
         signals.extend(heur.detect_high_entropy(text))
 

@@ -107,6 +107,12 @@ def test_high_entropy_blob_is_detected() -> None:
     assert any(signal.rule_id == "heuristic.high_entropy_blob" for signal in signals)
 
 
+def test_looks_like_php_requires_an_open_tag() -> None:
+    assert h.looks_like_php("<?php system($_GET['c']);")
+    assert h.looks_like_php("<?= $title ?>")
+    assert not h.looks_like_php("var $$t = {a: 1};")
+
+
 def test_has_user_input_recognises_superglobals() -> None:
     assert h.has_user_input("$x = $_REQUEST['a'];")
     assert not h.has_user_input("$x = $config['a'];")

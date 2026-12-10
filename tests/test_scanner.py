@@ -107,6 +107,20 @@ def test_context_checks_can_be_disabled(make_tree, ruleset: RuleSet) -> None:
     assert not without.findings
 
 
+def test_php_heuristics_do_not_run_on_javascript(make_tree, ruleset: RuleSet) -> None:
+    """A minified bundle's ``$$name`` is not a PHP variable variable."""
+    root = make_tree({"bundle.js": "var $$t = {a: 1};\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    reasons = [reason for finding in result.findings for reason in finding.reasons]
+    php_shaped = [
+        reason.rule_id
+        for reason in reasons
+        if reason.rule_id.startswith("heuristic.")
+        and reason.rule_id != "heuristic.high_entropy_blob"
+    ]
+    assert php_shaped == []
+
+
 def test_taint_flow_outranks_a_lone_dangerous_call(make_tree, ruleset: RuleSet) -> None:
     root = make_tree(
         {

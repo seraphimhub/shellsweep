@@ -7,7 +7,9 @@ present, so piping output to a file or a log collector produces clean text.
 from __future__ import annotations
 
 import os
+import re
 import sys
+from typing import TextIO
 
 RESET = "\033[0m"
 BOLD = "\033[1m"
@@ -23,7 +25,7 @@ GREY = "\033[90m"
 LEVEL_COLORS = {"high": RED, "medium": YELLOW, "low": CYAN}
 
 
-def color_enabled(stream=None) -> bool:
+def color_enabled(stream: TextIO | None = None) -> bool:
     """Return True when ANSI codes should be emitted for ``stream``."""
     if os.environ.get("NO_COLOR"):
         return False
@@ -31,6 +33,23 @@ def color_enabled(stream=None) -> bool:
         return True
     target = stream if stream is not None else sys.stdout
     return bool(getattr(target, "isatty", lambda: False)())
+
+
+#: An ANSI escape sequence: CSI, OSC, or a two-character escape.
+_ANSI = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-Z\\-_])")
+
+#: C0 and C1 control characters, excluding tab and newline.
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def neutralize(text: str) -> str:
+    """Strip terminal escape sequences and control characters from ``text``.
+
+    Every string that originates in a scanned file goes through this before it
+    reaches the terminal. A shell named ``\x1b[2Kclean.php`` must show up as an
+    ordinary path, not as a line the report hides.
+    """
+    return _CONTROL.sub("", _ANSI.sub("", text))
 
 
 class Painter:
@@ -62,4 +81,5 @@ __all__ = [
     "RESET",
     "YELLOW",
     "color_enabled",
+    "neutralize",
 ]

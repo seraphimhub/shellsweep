@@ -18,6 +18,7 @@ from . import __version__
 from .exposed import check_paths as check_exposed
 from .hunt import cms, logs
 from .hunt.scanner import (
+    Finding,
     RuleSet,
     diff_findings,
     load_baseline,
@@ -51,7 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _add_hunt_parser(subparsers: argparse._SubParsersAction) -> None:
+def _add_hunt_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     hunt = subparsers.add_parser(
         "hunt",
         help="scan a local web root for web shells",
@@ -143,7 +144,7 @@ def _add_hunt_parser(subparsers: argparse._SubParsersAction) -> None:
     )
 
 
-def _add_exposed_parser(subparsers: argparse._SubParsersAction) -> None:
+def _add_exposed_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     exposed = subparsers.add_parser(
         "exposed",
         help="check a domain for publicly exposed sensitive paths",
@@ -362,7 +363,7 @@ def _coerce_excludes(value: str | None) -> frozenset[str] | None:
     return frozenset(DEFAULT_EXCLUDES | set(extra))
 
 
-def _recount(findings: Sequence) -> dict[str, int]:
+def _recount(findings: Sequence[Finding]) -> dict[str, int]:
     """Recount levels after a diff, so the JSON summary matches the output."""
     counts = {"high": 0, "medium": 0, "low": 0}
     for finding in findings:

@@ -18,6 +18,19 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
+
+
+class HasPath(Protocol):
+    """Anything exposing a filesystem-relative path.
+
+    Only ``Finding`` is passed in practice; the protocol keeps this module
+    independent of the scanner so it can be tested with a stub.
+    """
+
+    @property
+    def path(self) -> str: ...
+
 
 #: nginx ``combined`` and Apache ``combined`` share this shape. Apache
 #: ``common`` is the same minus the last two quoted fields, so the pattern
@@ -45,7 +58,7 @@ class AccessRecord:
 
     path: str
     count: int = 0
-    ips: Counter = field(default_factory=Counter)
+    ips: Counter[str] = field(default_factory=Counter)
     first: str = ""
     last: str = ""
 
@@ -116,7 +129,7 @@ def iter_entries(path: Path | str) -> Iterable[LogEntry]:
                 yield entry
 
 
-def _index(findings: Iterable) -> dict[str, list[str]]:
+def _index(findings: Iterable[HasPath]) -> dict[str, list[str]]:
     """Index finding paths by basename so each log line stays cheap."""
     index: dict[str, list[str]] = {}
     for finding in findings:
@@ -125,7 +138,7 @@ def _index(findings: Iterable) -> dict[str, list[str]]:
     return index
 
 
-def correlate(findings: Iterable, log_path: Path | str) -> dict[str, AccessRecord]:
+def correlate(findings: Iterable[HasPath], log_path: Path | str) -> dict[str, AccessRecord]:
     """Count access-log requests for each flagged file.
 
     A request matches when its path equals a finding path or ends with it on a

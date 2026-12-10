@@ -308,7 +308,9 @@ def detect_obfuscation(text: str) -> list[Signal]:
     """Find encoding, packing, and name-hiding constructs."""
     signals: list[Signal] = []
 
-    def add(rule_id: str, description: str, weight: int, match: re.Match, text_ref: str) -> None:
+    def add(
+        rule_id: str, description: str, weight: int, match: re.Match[str], text_ref: str
+    ) -> None:
         line_no = _line_of(text_ref, match.start())
         signals.append(
             Signal(
@@ -358,9 +360,15 @@ def detect_obfuscation(text: str) -> list[Signal]:
             )
         )
 
-    if _RE_GOBAL_REQ.search(text):
-        match = _RE_GOBAL_REQ.search(text)
-        add("heuristic.dynamic_include", "include/require of a variable path", 8, match, text)
+    include_match = _RE_GOBAL_REQ.search(text)
+    if include_match is not None:
+        add(
+            "heuristic.dynamic_include",
+            "include/require of a variable path",
+            8,
+            include_match,
+            text,
+        )
 
     return signals
 

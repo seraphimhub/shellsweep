@@ -8,12 +8,142 @@ formatting keeps the reasons column readable at any width.
 from __future__ import annotations
 
 import textwrap
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Protocol
 
-from .theme import BOLD, CYAN, DIM, GREEN, GREY, Painter
+from .theme import BOLD, CYAN, DIM, GREEN, GREY, Painter, neutralize
+
+
+class ReasonLike(Protocol):
+    """The part of a heuristic signal the table prints."""
+
+    @property
+    def rule_id(self) -> str: ...
+
+    @property
+    def weight(self) -> int: ...
+
+    @property
+    def line(self) -> int: ...
+
+    @property
+    def excerpt(self) -> str: ...
+
+
+class FindingLike(Protocol):
+    """A scored file, as the table sees it."""
+
+    @property
+    def level(self) -> str: ...
+
+    @property
+    def score(self) -> int: ...
+
+    @property
+    def path(self) -> str: ...
+
+    @property
+    def reasons(self) -> Sequence[ReasonLike]: ...
+
+    @property
+    def summary(self) -> str: ...
+
+
+class AccessLike(Protocol):
+    """An aggregated access-log record for one flagged file."""
+
+    @property
+    def summary(self) -> str: ...
+
+
+# Every member below is a read-only property on purpose. A plain attribute in a
+# protocol is invariant, so a ``list[str]`` implementation would not satisfy a
+# ``Sequence[str]`` declaration; properties are covariant and match both a
+# dataclass field and a computed value.
+class StatsLike(Protocol):
+    """Walker counters shown in the closing summary."""
+
+    @property
+    def scanned(self) -> int: ...
+
+    @property
+    def skipped_type(self) -> int: ...
+
+    @property
+    def skipped_size(self) -> int: ...
+
+    @property
+    def skipped_excluded(self) -> int: ...
+
+    @property
+    def skipped_symlink(self) -> int: ...
+
+    @property
+    def skipped_unreadable(self) -> int: ...
+
+
+class ScanResultLike(Protocol):
+    """The result of a hunt run."""
+
+    @property
+    def root(self) -> str: ...
+
+    @property
+    def rules_loaded(self) -> int: ...
+
+    @property
+    def duration(self) -> float: ...
+
+    @property
+    def errors(self) -> Sequence[str]: ...
+
+    @property
+    def stats(self) -> StatsLike: ...
+
+    @property
+    def counts(self) -> dict[str, int]: ...
+
+
+class ExposedItemLike(Protocol):
+    """One exposed path."""
+
+    @property
+    def confidence(self) -> str: ...
+
+    @property
+    def status(self) -> int: ...
+
+    @property
+    def url(self) -> str: ...
+
+    @property
+    def reason(self) -> str: ...
+
+    @property
+    def evidence(self) -> str: ...
+
+
+class ExposedReportLike(Protocol):
+    """The result of an exposed-path run."""
+
+    @property
+    def target(self) -> str: ...
+
+    @property
+    def checked(self) -> int: ...
+
+    @property
+    def duration(self) -> float: ...
+
+    @property
+    def errors(self) -> Sequence[str]: ...
+
+    @property
+    def counts(self) -> dict[str, int]: ...
 
 
 def _truncate(text: str, width: int) -> str:
+    text = neutralize(text)
     if len(text) <= width:
         return text
     if width <= 3:
@@ -22,11 +152,11 @@ def _truncate(text: str, width: int) -> str:
 
 
 def render_findings(
-    findings: Sequence,
+    findings: Sequence[FindingLike],
     paintable: Painter,
     *,
     verbose: bool = False,
-    access: dict[str, object] | None = None,
+    access: Mapping[str, AccessLike] | None = None,
 ) -> str:
     """Render a list of findings as a table plus a reason breakdown.
 
@@ -50,11 +180,12 @@ def render_findings(
         score = f"{finding.score:>5}"
         path = _truncate(finding.path, 70)
         lines.append(f"{level} {score}  {path}")
-        lines.append(f"{'':<7} {'':>5}  {paintable(finding.summary, DIM)}")
+        lines.append(f"{'':<7} {'':>5}  {paintable(neutralize(finding.summary), DIM)}")
 
         record = access.get(finding.path) if access else None
         if record is not None:
-            lines.append(f"{'':<7} {'':>5}  {paintable('access: ' + record.summary, CYAN)}")
+            note = "access: " + neutralize(record.summary)
+            lines.append(f"{'':<7} {'':>5}  {paintable(note, CYAN)}")
 
         if verbose:
             for reason in finding.reasons:
@@ -62,13 +193,13 @@ def render_findings(
                 location = f"line {reason.line}" if reason.line else "file"
                 lines.append(f"{'':<7} {'':>5}  {marker} {reason.rule_id} ({location})")
                 if reason.excerpt:
-                    for chunk in textwrap.wrap(reason.excerpt, 90) or [""]:
+                    for chunk in textwrap.wrap(neutralize(reason.excerpt), 90) or [""]:
                         lines.append(f"{'':<7} {'':>5}      {paintable(chunk, GREY)}")
 
     return "\n".join(lines)
 
 
-def render_scan_summary(result, paintable: Painter) -> str:
+def render_scan_summary(result: ScanResultLike, paintable: Painter) -> str:
     """Render the closing summary for a hunt run."""
     counts = result.counts
     stats = result.stats
@@ -93,7 +224,9 @@ def render_scan_summary(result, paintable: Painter) -> str:
     return "\n".join(parts)
 
 
-def render_exposed(results: Iterable, paintable: Painter, *, verbose: bool = False) -> str:
+def render_exposed(
+    results: Iterable[ExposedItemLike], paintable: Painter, *, verbose: bool = False
+) -> str:
     """Render exposed-file check results as a table."""
     items = list(results)
     if not items:
@@ -108,15 +241,15 @@ def render_exposed(results: Iterable, paintable: Painter, *, verbose: bool = Fal
         confidence = paintable(f"{item.confidence:<13}", BOLD)
         status = f"{item.status:>6}"
         lines.append(f"{confidence} {status}  {_truncate(item.url, 70)}")
-        lines.append(f"{'':<13} {'':>6}  {paintable(item.reason, DIM)}")
+        lines.append(f"{'':<13} {'':>6}  {paintable(neutralize(item.reason), DIM)}")
         if verbose and item.evidence:
-            for chunk in textwrap.wrap(item.evidence, 90):
+            for chunk in textwrap.wrap(neutralize(item.evidence), 90):
                 lines.append(f"{'':<13} {'':>6}      {paintable(chunk, GREY)}")
 
     return "\n".join(lines)
 
 
-def render_exposed_summary(report, paintable: Painter) -> str:
+def render_exposed_summary(report: ExposedReportLike, paintable: Painter) -> str:
     """Render the closing summary for an exposed-path run."""
     counts = report.counts
     parts = [

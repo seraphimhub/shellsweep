@@ -121,6 +121,10 @@ class ScanResult:
             "rules_loaded": self.rules_loaded,
             "duration_seconds": round(self.duration, 3),
             "counts": self.counts,
+            # The table's closing summary tells the operator to "use --json for
+            # detail" about unreadable paths, so the detail has to be here. The
+            # exposed report already ships its errors; this one fell behind.
+            "errors": list(self.errors),
             "findings": [finding.as_dict() for finding in self.findings],
         }
 

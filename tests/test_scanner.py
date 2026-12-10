@@ -19,6 +19,7 @@ from shellsweep.hunt.scanner import (
     SCORE_MAX,
     Finding,
     RuleSet,
+    ScanResult,
     combine,
     diff_findings,
     level_for_score,
@@ -86,6 +87,21 @@ def test_clean_corpus_scores_stay_low(clean_dir: Path, ruleset: RuleSet) -> None
     result = scan(clean_dir, ruleset=ruleset, min_score=1)
     for finding in result.findings:
         assert finding.level == LEVEL_LOW, f"{finding.path} scored {finding.score}"
+
+
+def test_scan_json_includes_unreadable_paths() -> None:
+    """The table points the operator at --json for this detail, so it must exist."""
+    from shellsweep.hunt.walker import WalkStats
+
+    result = ScanResult(
+        root="/srv/www",
+        findings=[],
+        rules_loaded=1,
+        stats=WalkStats(),
+        duration=0.1,
+        errors=["unreadable: locked.php"],
+    )
+    assert result.as_dict()["errors"] == ["unreadable: locked.php"]
 
 
 def test_disguised_config_backup_is_only_low(

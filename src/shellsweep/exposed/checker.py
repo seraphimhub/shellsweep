@@ -1,0 +1,373 @@
+"""HTTP checker for publicly exposed paths.
+
+Requests are deliberately boring: ``GET`` only, a truthful ``User-Agent``,
+a timeout, a global delay between requests, and a small worker pool. The
+checker makes one control request to a random path first, so a site that
+answers ``200`` to everything does not produce a page of false positives.
+"""
+
+from __future__ import annotations
+
+import ssl
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .. import __version__
+from . import soft404, validators
+
+DEFAULT_PATHS_FILE = Path(__file__).resolve().parent.parent / "data" / "paths.yaml"
+USER_AGENT = f"shellsweep/{__version__}"
+DEFAULT_TIMEOUT = 10.0
+DEFAULT_CONCURRENCY = 4
+DEFAULT_DELAY = 0.2
+DEFAULT_MAX_BYTES = 64 * 1024
+
+
+@dataclass(frozen=True)
+class PathSpec:
+    """One catalogue entry."""
+
+    path: str
+    kind: str
+    description: str = ""
+
+
+@dataclass
+class CheckResult:
+    """A path that is actually exposed."""
+
+    url: str
+    path: str
+    status: int
+    confidence: str
+    reason: str
+    evidence: str = ""
+    content_type: str = ""
+    length: int = 0
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "url": self.url,
+            "path": self.path,
+            "status": self.status,
+            "confidence": self.confidence,
+            "reason": self.reason,
+            "evidence": self.evidence,
+            "content_type": self.content_type,
+            "length": self.length,
+        }
+
+
+@dataclass
+class ExposedReport:
+    """Everything one exposed-path check produced."""
+
+    target: str
+    results: list[CheckResult] = field(default_factory=list)
+    checked: int = 0
+    errors: list[str] = field(default_factory=list)
+    duration: float = 0.0
+
+    @property
+    def counts(self) -> dict[str, int]:
+        tally = {validators.CONFIRMED: 0, validators.LIKELY: 0, validators.POSSIBLE: 0}
+        for result in self.results:
+            tally[result.confidence] = tally.get(result.confidence, 0) + 1
+        return tally
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "target": self.target,
+            "checked": self.checked,
+            "errors": self.errors,
+            "counts": self.counts,
+            "duration_seconds": round(self.duration, 3),
+            "exposed": [result.as_dict() for result in self.results],
+        }
+
+
+class RateLimiter:
+    """Space requests evenly, across all workers."""
+
+    def __init__(self, delay: float) -> None:
+        self.delay = max(delay, 0.0)
+        self._lock = threading.Lock()
+        self._next = 0.0
+
+    def wait(self) -> None:
+        if self.delay <= 0:
+            return
+        with self._lock:
+            now = time.monotonic()
+            scheduled = max(now, self._next)
+            self._next = scheduled + self.delay
+            sleep_for = scheduled - now
+        if sleep_for > 0:
+            time.sleep(sleep_for)
+
+
+@dataclass
+class _RawResponse:
+    status: int
+    content_type: str
+    headers: dict[str, str]
+    raw: bytes
+    body: str
+    final_url: str
+
+
+def load_catalogue(path: Path | str | None = None) -> list[PathSpec]:
+    """Load the path catalogue from YAML.
+
+    Raises:
+        FileNotFoundError: the file does not exist.
+        ValueError: the document is malformed.
+    """
+    source = Path(path) if path is not None else DEFAULT_PATHS_FILE
+    if not source.is_file():
+        raise FileNotFoundError(f"path catalogue not found: {source}")
+
+    document = yaml.safe_load(source.read_text(encoding="utf-8"))
+    if not isinstance(document, dict):
+        raise ValueError(f"{source.name}: top level must be a mapping")
+    entries = document.get("paths")
+    if not isinstance(entries, list):
+        raise ValueError(f"{source.name}: 'paths' must be a list")
+
+    catalogue: list[PathSpec] = []
+    for item in entries:
+        if not isinstance(item, dict) or "path" not in item or "kind" not in item:
+            raise ValueError(f"{source.name}: each entry needs 'path' and 'kind'")
+        kind = str(item["kind"])
+        if kind not in validators.VALIDATORS:
+            raise ValueError(f"{source.name}: unknown validator kind {kind!r}")
+        catalogue.append(
+            PathSpec(
+                path=str(item["path"]).lstrip("/"),
+                kind=kind,
+                description=str(item.get("description", "")),
+            )
+        )
+    return catalogue
+
+
+def normalise_target(target: str) -> str:
+    """Return ``target`` as a base URL without a trailing slash."""
+    value = target.strip()
+    if "://" not in value:
+        value = "https://" + value
+    parsed = urllib.parse.urlsplit(value)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"unsupported scheme: {parsed.scheme}")
+    if not parsed.netloc:
+        raise ValueError(f"invalid target: {target}")
+    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
+
+
+def _fetch(
+    url: str,
+    *,
+    timeout: float,
+    max_bytes: int,
+    limiter: RateLimiter,
+    context: ssl.SSLContext,
+) -> _RawResponse:
+    limiter.wait()
+    request = urllib.request.Request(
+        url,
+        method="GET",
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "*/*",
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+        },
+    )
+    try:
+        response = urllib.request.urlopen(request, timeout=timeout, context=context)
+    except urllib.error.HTTPError as error:
+        # 4xx/5xx responses are still evidence: a 403 on .env means the file
+        # exists but is protected, which is not an exposure.
+        raw = error.read(max_bytes)
+        return _RawResponse(
+            status=error.code,
+            content_type=error.headers.get("Content-Type", "") if error.headers else "",
+            headers=dict(error.headers.items()) if error.headers else {},
+            raw=raw,
+            body=raw.decode("utf-8", errors="replace"),
+            final_url=error.geturl(),
+        )
+
+    with response:
+        raw = response.read(max_bytes)
+        return _RawResponse(
+            status=response.status,
+            content_type=response.headers.get("Content-Type", ""),
+            headers=dict(response.headers.items()),
+            raw=raw,
+            body=raw.decode("utf-8", errors="replace"),
+            final_url=response.geturl(),
+        )
+
+
+def _same_host(url: str, base: str) -> bool:
+    return urllib.parse.urlsplit(url).netloc == urllib.parse.urlsplit(base).netloc
+
+
+def _check_one(
+    base: str,
+    spec: PathSpec,
+    *,
+    timeout: float,
+    max_bytes: int,
+    limiter: RateLimiter,
+    context: ssl.SSLContext,
+    control: soft404.SoftNotFound,
+    control_token: str,
+) -> CheckResult | None:
+    url = f"{base}/{urllib.parse.quote(spec.path, safe='/~')}"
+    response = _fetch(url, timeout=timeout, max_bytes=max_bytes, limiter=limiter, context=context)
+
+    if response.status == 404:
+        return None
+    if not _same_host(response.final_url, base):
+        return None
+    if control.matches(
+        response.status, response.content_type, response.body, control_token, spec.path
+    ):
+        return None
+
+    validator = validators.VALIDATORS[spec.kind]
+    validation = validator(
+        validators.Response(
+            status=response.status,
+            content_type=response.content_type,
+            body=response.body,
+            raw=response.raw,
+            final_url=response.final_url,
+            headers=response.headers,
+        )
+    )
+    if validation is None:
+        return None
+
+    return CheckResult(
+        url=url,
+        path=spec.path,
+        status=response.status,
+        confidence=validation.confidence,
+        reason=validation.reason,
+        evidence=validation.evidence,
+        content_type=response.content_type.split(";")[0].strip(),
+        length=len(response.raw),
+    )
+
+
+def check_paths(
+    target: str,
+    *,
+    catalogue: list[PathSpec] | None = None,
+    paths_file: Path | str | None = None,
+    timeout: float = DEFAULT_TIMEOUT,
+    concurrency: int = DEFAULT_CONCURRENCY,
+    delay: float = DEFAULT_DELAY,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    verify_tls: bool = True,
+) -> ExposedReport:
+    """Check every catalogue path on ``target``.
+
+    Raises:
+        ValueError: the target or catalogue is invalid.
+        OSError: the control request failed outright, so no conclusions can be
+            drawn. Individual path failures are recorded in ``errors``.
+    """
+    started = time.time()
+    base = normalise_target(target)
+    specs = catalogue if catalogue is not None else load_catalogue(paths_file)
+    if not specs:
+        raise ValueError("path catalogue is empty")
+
+    context = ssl.create_default_context()
+    if not verify_tls:
+        context = ssl._create_unverified_context()
+
+    limiter = RateLimiter(delay)
+    token = soft404.random_token()
+    control_path = soft404.random_path().lstrip("/")
+    control_url = f"{base}/{control_path}"
+    try:
+        probe = _fetch(
+            control_url,
+            timeout=timeout,
+            max_bytes=max_bytes,
+            limiter=limiter,
+            context=context,
+        )
+    except (OSError, urllib.error.URLError) as exc:
+        raise OSError(f"cannot reach {base}: {exc}") from exc
+
+    if probe.status == 200:
+        control = soft404.SoftNotFound.from_response(
+            probe.status, probe.content_type, probe.body, token, control_path
+        )
+    else:
+        # No soft-404 in play: use a signature that can never match, so every
+        # candidate falls through to its validator.
+        control = soft404.SoftNotFound(status=-1, content_type="", length=-1, fingerprint="")
+
+    report = ExposedReport(target=base)
+    report.checked = len(specs)
+    workers = max(1, min(concurrency, len(specs)))
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {
+            pool.submit(
+                _check_one,
+                base,
+                spec,
+                timeout=timeout,
+                max_bytes=max_bytes,
+                limiter=limiter,
+                context=context,
+                control=control,
+                control_token=token,
+            ): spec
+            for spec in specs
+        }
+        for future, spec in futures.items():
+            try:
+                result = future.result()
+            except (OSError, urllib.error.URLError) as exc:
+                report.errors.append(f"{spec.path}: {exc}")
+                continue
+            except Exception as exc:  # noqa: BLE001 - one bad path must not sink the run
+                report.errors.append(f"{spec.path}: {exc}")
+                continue
+            if result is not None:
+                report.results.append(result)
+
+    order = {spec.path: index for index, spec in enumerate(specs)}
+    report.results.sort(key=lambda result: (order.get(result.path, 0), result.path))
+    report.duration = time.time() - started
+    return report
+
+
+__all__ = [
+    "CheckResult",
+    "ExposedReport",
+    "PathSpec",
+    "RateLimiter",
+    "USER_AGENT",
+    "check_paths",
+    "load_catalogue",
+    "normalise_target",
+]

@@ -1,0 +1,138 @@
+# Paths worth checking on a web root.
+#
+# Each entry names a URL path and the validator used to decide whether the
+# response really exposes that file. A plain 200 is never enough: most servers
+# answer unknown paths with a styled 200 page, and the checker also compares
+# against a random-path response to catch exactly that.
+#
+# `kind` selects an entry from shellsweep.exposed.validators.VALIDATORS.
+version: 1
+paths:
+  # --- credentials and configuration ---------------------------------------
+  - path: .env
+    kind: env
+    description: environment file
+  - path: .env.local
+    kind: env
+    description: local environment file
+  - path: .env.production
+    kind: env
+    description: production environment file
+  - path: .env.bak
+    kind: env
+    description: environment file backup
+  - path: .env.backup
+    kind: env
+    description: environment file backup
+  - path: config.php.bak
+    kind: php_config
+    description: PHP configuration backup
+  - path: wp-config.php.bak
+    kind: wp_config
+    description: WordPress configuration backup
+  - path: wp-config.php~
+    kind: wp_config
+    description: WordPress configuration editor backup
+  - path: .htpasswd
+    kind: htpasswd
+    description: HTTP basic auth password file
+
+  # --- version control -----------------------------------------------------
+  - path: .git/HEAD
+    kind: git_head
+    description: Git repository metadata
+  - path: .git/config
+    kind: git_config
+    description: Git remotes and credentials config
+  - path: .svn/entries
+    kind: svn_entries
+    description: Subversion metadata
+  - path: .DS_Store
+    kind: ds_store
+    description: macOS directory metadata
+
+  # --- backups and dumps ---------------------------------------------------
+  - path: backup.zip
+    kind: zip
+    description: site backup archive
+  - path: www.zip
+    kind: zip
+    description: site backup archive
+  - path: site.tar.gz
+    kind: tar_gz
+    description: site backup archive
+  - path: backup.tar.gz
+    kind: tar_gz
+    description: site backup archive
+  - path: backup.sql
+    kind: sql_dump
+    description: database dump
+  - path: db.sql
+    kind: sql_dump
+    description: database dump
+  - path: dump.sql
+    kind: sql_dump
+    description: database dump
+  - path: database.sql
+    kind: sql_dump
+    description: database dump
+
+  # --- debug and admin tools ----------------------------------------------
+  - path: phpinfo.php
+    kind: phpinfo
+    description: PHP configuration disclosure
+  - path: info.php
+    kind: phpinfo
+    description: PHP configuration disclosure
+  - path: test.php
+    kind: phpinfo
+    description: PHP configuration disclosure
+  - path: server-status
+    kind: server_status
+    description: web server status page
+  - path: adminer.php
+    kind: adminer
+    description: Adminer database client
+  - path: phpmyadmin/index.php
+    kind: phpmyadmin
+    description: phpMyAdmin login page
+  - path: pma/index.php
+    kind: phpmyadmin
+    description: phpMyAdmin login page
+
+  # --- logs ----------------------------------------------------------------
+  - path: error_log
+    kind: php_log
+    description: PHP error log
+  - path: debug.log
+    kind: php_log
+    description: debug log
+  - path: laravel.log
+    kind: php_log
+    description: Laravel application log
+  - path: storage/logs/laravel.log
+    kind: php_log
+    description: Laravel application log
+  - path: wp-content/debug.log
+    kind: php_log
+    description: WordPress debug log
+
+  # --- directory listings --------------------------------------------------
+  - path: uploads/
+    kind: listing
+    description: upload directory listing
+  - path: files/
+    kind: listing
+    description: files directory listing
+  - path: backup/
+    kind: listing
+    description: backup directory listing
+  - path: backups/
+    kind: listing
+    description: backup directory listing
+  - path: images/
+    kind: listing
+    description: image directory listing
+  - path: .git/
+    kind: listing
+    description: Git directory listing

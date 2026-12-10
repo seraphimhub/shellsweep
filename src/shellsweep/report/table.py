@@ -104,4 +104,21 @@ def render_exposed(results: Iterable, paintable: Painter, *, verbose: bool = Fal
     return "\n".join(lines)
 
 
-__all__ = ["render_exposed", "render_findings", "render_scan_summary"]
+def render_exposed_summary(report, paintable: Painter) -> str:
+    """Render the closing summary for an exposed-path run."""
+    counts = report.counts
+    parts = [
+        paintable("Exposure check complete", BOLD),
+        f"  target:   {report.target}",
+        f"  checked:  {report.checked} path(s) in {report.duration:.2f}s",
+        "  exposed:  "
+        f"{paintable(str(counts.get('confirmed', 0)) + ' confirmed', BOLD)}  "
+        f"{counts.get('likely', 0)} likely  "
+        f"{counts.get('possible', 0)} possible",
+    ]
+    if report.errors:
+        parts.append(f"  warnings: {len(report.errors)} request(s) failed (use --json for detail)")
+    return "\n".join(parts)
+
+
+__all__ = ["render_exposed", "render_exposed_summary", "render_findings", "render_scan_summary"]

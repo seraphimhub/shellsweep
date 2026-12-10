@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import __version__
+from .exposed import check_paths as check_exposed
 from .hunt.scanner import (
     RuleSet,
     diff_findings,
@@ -45,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     _add_hunt_parser(subparsers)
+    _add_exposed_parser(subparsers)
     return parser
 
 
@@ -119,6 +121,58 @@ def _add_hunt_parser(subparsers: argparse._SubParsersAction) -> None:
         default=None,
         metavar="FILE",
         help="compare against a baseline and report only new or worsened findings",
+    )
+
+
+def _add_exposed_parser(subparsers: argparse._SubParsersAction) -> None:
+    exposed = subparsers.add_parser(
+        "exposed",
+        help="check a domain for publicly exposed sensitive paths",
+        description=(
+            "Request a catalogue of sensitive paths and validate the response body. "
+            "Only use this against domains you own or have written permission to test."
+        ),
+    )
+    exposed.add_argument("url", help="target base URL, e.g. https://example.com")
+    exposed.add_argument(
+        "--paths",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="load a custom path catalogue instead of the bundled one",
+    )
+    exposed.add_argument(
+        "--timeout",
+        type=float,
+        default=10.0,
+        metavar="SECONDS",
+        help="per-request timeout (default: 10)",
+    )
+    exposed.add_argument(
+        "--concurrency",
+        type=int,
+        default=4,
+        metavar="N",
+        help="parallel requests (default: 4)",
+    )
+    exposed.add_argument(
+        "--delay",
+        type=float,
+        default=0.2,
+        metavar="SECONDS",
+        help="minimum gap between requests (default: 0.2)",
+    )
+    exposed.add_argument(
+        "--insecure",
+        action="store_true",
+        help="skip TLS certificate verification (lab and self-signed hosts only)",
+    )
+    exposed.add_argument("--json", action="store_true", help="emit JSON instead of a table")
+    exposed.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="show the matched evidence for every result",
     )
 
 
@@ -201,6 +255,39 @@ def run_hunt(args: argparse.Namespace) -> int:
     return EXIT_FINDINGS if findings else EXIT_CLEAN
 
 
+def run_exposed(args: argparse.Namespace) -> int:
+    """Execute the ``exposed`` subcommand and return an exit code."""
+    print(
+        f"{PROG}: only scan domains you own or have written authorisation to test.",
+        file=sys.stderr,
+    )
+    try:
+        report = check_exposed(
+            args.url,
+            paths_file=args.paths,
+            timeout=args.timeout,
+            concurrency=args.concurrency,
+            delay=args.delay,
+            verify_tls=not args.insecure,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"{PROG}: error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    except OSError as exc:
+        print(f"{PROG}: error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    if args.json:
+        print(json_report.dumps(json_report.envelope("exposed", report.as_dict())))
+    else:
+        painter = theme.Painter(theme.color_enabled())
+        print(table.render_exposed(report.results, painter, verbose=args.verbose))
+        print()
+        print(table.render_exposed_summary(report, painter))
+
+    return EXIT_FINDINGS if report.results else EXIT_CLEAN
+
+
 def _coerce_excludes(value: str | None) -> frozenset[str] | None:
     """Merge user-supplied excludes with the defaults."""
     from .hunt.walker import DEFAULT_EXCLUDES
@@ -225,6 +312,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "hunt":
         return run_hunt(args)
+    if args.command == "exposed":
+        return run_exposed(args)
     parser.print_help(sys.stderr)
     return EXIT_ERROR
 

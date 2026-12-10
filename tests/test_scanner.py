@@ -181,6 +181,21 @@ def test_polyglot_image_is_flagged(make_tree, ruleset: RuleSet) -> None:
     assert any(finding.path == "uploads/logo.png" for finding in result.findings)
 
 
+def test_polyglot_is_scored_once(make_tree, ruleset: RuleSet) -> None:
+    """The polyglot rule and the embedded-source check describe one file.
+
+    A valid image header followed by PHP trips both, and charging the file for
+    each would let one construct inflate a score the same way repeating a call
+    used to. The header is the stronger evidence, so it speaks for the file.
+    """
+    root = make_tree({"uploads/logo.gif": "GIF89a<?php system($_GET['c']);\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    finding = next(f for f in result.findings if f.path == "uploads/logo.gif")
+    ids = {reason.rule_id for reason in finding.reasons}
+    assert "context.polyglot" in ids
+    assert "heuristic.php_in_binary_file" not in ids
+
+
 def test_php_renamed_to_an_image_extension_is_flagged(make_tree, ruleset: RuleSet) -> None:
     """A shell renamed ``avatar.jpg`` carries no header to give it away.
 

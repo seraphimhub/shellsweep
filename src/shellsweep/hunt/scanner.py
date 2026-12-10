@@ -284,12 +284,16 @@ def score_file(
         for rule in ruleset.applicable(suffix):
             if rule.type == "path":
                 signals.extend(ruleset.match_path(rule, entry.relative))
-        # Source rules are skipped over compressed bytes, but PHP source in a
-        # media or archive file is the evasion the extension filter cannot see,
-        # so that one construct is looked for by hand.
-        signals.extend(heur.detect_embedded_php(text, suffix))
         if enable_context:
             signals.extend(context_mod.context_signals(entry, head, text, now=now))
+        # Source rules are skipped over compressed bytes, but PHP source in a
+        # media or archive file is the evasion the extension filter cannot see,
+        # so that one construct is looked for by hand. A file that already
+        # tripped the polyglot check is the same construct and is not charged
+        # for twice: the header is the stronger evidence and carries more
+        # weight, so it speaks for the file.
+        if not any(signal.rule_id == "context.polyglot" for signal in signals):
+            signals.extend(heur.detect_embedded_php(text, suffix))
         return signals
 
     for rule in ruleset.applicable(suffix):

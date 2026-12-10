@@ -29,20 +29,21 @@ context instead of trusting a binary verdict.
 
 ## Install
 
-```bash
-pipx install shellsweep
-# or
-pip install shellsweep
-```
-
-Requires Python 3.9 or newer.
-
-From a checkout:
+Not published on PyPI yet, so install from a checkout:
 
 ```bash
 git clone https://github.com/seraphimhub/shellsweep.git
 cd shellsweep
 pipx install .
+# or: pip install .
+```
+
+Requires Python 3.9 or newer. PyYAML is the only runtime dependency.
+
+From a source checkout you can also run it in place, without installing:
+
+```bash
+PYTHONPATH=src python -m shellsweep hunt /var/www/html
 ```
 
 ## Usage

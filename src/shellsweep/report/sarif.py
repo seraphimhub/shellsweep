@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import urllib.parse
 from collections.abc import Sequence
 from typing import Any
 
@@ -49,7 +50,10 @@ def build(findings: Sequence[Any], root: str = ".") -> dict[str, Any]:
         locations = [
             {
                 "physicalLocation": {
-                    "artifactLocation": {"uri": finding.path, "uriBaseId": "ROOT"},
+                    "artifactLocation": {
+                        "uri": _relative_uri(finding.path),
+                        "uriBaseId": "ROOT",
+                    },
                     **(
                         {"region": {"startLine": max(primary.line, 1)}}
                         if primary is not None and primary.line
@@ -96,6 +100,17 @@ def build(findings: Sequence[Any], root: str = ".") -> dict[str, Any]:
             }
         ],
     }
+
+
+def _relative_uri(path: str) -> str:
+    """Encode a scan-relative path as a URI reference.
+
+    ``artifactLocation.uri`` is declared ``format: uri-reference`` in the SARIF
+    schema, so a space or a ``#`` in a filename has to be percent-encoded or
+    the document is not valid. Path separators are left alone: they are legal
+    in a relative reference and readers expect to see them.
+    """
+    return urllib.parse.quote(path.replace("\\", "/"), safe="/")
 
 
 def _file_uri(path: str) -> str:

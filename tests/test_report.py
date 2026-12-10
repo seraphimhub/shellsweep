@@ -103,6 +103,28 @@ def test_sarif_document_matches_the_schema_shape() -> None:
     assert run["originalUriBaseIds"]["ROOT"]["uri"] == "file:///srv/www"
 
 
+def test_sarif_encodes_a_path_with_a_space() -> None:
+    """``artifactLocation.uri`` is a uri-reference, so a space has to encode.
+
+    "my shell.php" is an ordinary name on a real web root. Left raw it is not a
+    valid URI reference and GitHub drops or mis-resolves the location.
+    """
+    finding = make_finding("up loads/my shell.php")
+    document = sarif.build([finding], root="/srv/www")
+    uri = document["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"][
+        "uri"
+    ]
+    assert uri == "up%20loads/my%20shell.php"
+
+
+def test_sarif_leaves_an_ordinary_path_alone() -> None:
+    document = sarif.build([make_finding("uploads/2024/x.php")], root="/srv/www")
+    uri = document["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"][
+        "uri"
+    ]
+    assert uri == "uploads/2024/x.php"
+
+
 def test_sarif_base_uri_is_absolute_for_a_relative_root() -> None:
     """``hunt .`` and ``hunt wp-content`` are the common invocations.
 

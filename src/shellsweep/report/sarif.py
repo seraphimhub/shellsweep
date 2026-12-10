@@ -1,0 +1,111 @@
+"""SARIF 2.1.0 output.
+
+SARIF is what GitHub code scanning and most CI security dashboards ingest, so
+emitting it means a shellsweep run can annotate a pull request or a nightly
+pipeline without a bespoke adapter.
+
+Severity mapping to SARIF levels:
+
+* ``high``   -> ``error``
+* ``medium`` -> ``warning``
+* ``low``    -> ``note``
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Sequence
+
+from .. import __version__
+
+SARIF_VERSION = "2.1.0"
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+TOOL_URI = "https://github.com/seraphimhub/shellsweep"
+
+SEVERITY_MAP = {"high": "error", "medium": "warning", "low": "note"}
+
+
+def _descriptor(rule_id: str, description: str) -> dict[str, Any]:
+    return {
+        "id": rule_id,
+        "name": rule_id.replace(".", "_").replace("-", "_"),
+        "shortDescription": {"text": description},
+        "helpUri": TOOL_URI,
+    }
+
+
+def build(findings: Sequence[Any], root: str = ".") -> dict[str, Any]:
+    """Build a SARIF log document from hunt findings."""
+    descriptors: dict[str, dict[str, Any]] = {}
+    results: list[dict[str, Any]] = []
+
+    for finding in findings:
+        for reason in finding.reasons:
+            descriptors.setdefault(reason.rule_id, _descriptor(reason.rule_id, reason.description))
+
+        primary = finding.reasons[0] if finding.reasons else None
+        locations = [
+            {
+                "physicalLocation": {
+                    "artifactLocation": {"uri": finding.path, "uriBaseId": "ROOT"},
+                    **(
+                        {"region": {"startLine": max(primary.line, 1)}}
+                        if primary is not None and primary.line
+                        else {}
+                    ),
+                }
+            }
+        ]
+
+        message_parts = [f"score {finding.score}/100 ({finding.level})"]
+        message_parts.extend(
+            f"{reason.rule_id}: {reason.description}" for reason in finding.reasons
+        )
+
+        results.append(
+            {
+                "ruleId": primary.rule_id if primary else "shellsweep.unknown",
+                "level": SEVERITY_MAP.get(finding.level, "note"),
+                "message": {"text": "; ".join(message_parts)},
+                "locations": locations,
+                "properties": {
+                    "score": finding.score,
+                    "level": finding.level,
+                    "ruleIds": finding.rule_ids,
+                },
+            }
+        )
+
+    return {
+        "$schema": SARIF_SCHEMA,
+        "version": SARIF_VERSION,
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "shellsweep",
+                        "version": __version__,
+                        "informationUri": TOOL_URI,
+                        "rules": list(descriptors.values()),
+                    }
+                },
+                "originalUriBaseIds": {"ROOT": {"uri": _file_uri(root)}},
+                "results": results,
+            }
+        ],
+    }
+
+
+def _file_uri(path: str) -> str:
+    """Return a file URI for the scan root, as SARIF expects."""
+    if path.startswith("/"):
+        return "file://" + path
+    return "file://" + path
+
+
+def dumps(document: dict[str, Any]) -> str:
+    """Serialise a SARIF document."""
+    return json.dumps(document, indent=2, sort_keys=False)
+
+
+__all__ = ["SARIF_SCHEMA", "SARIF_VERSION", "build", "dumps"]

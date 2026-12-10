@@ -1,0 +1,233 @@
+"""Command line entry point.
+
+Exit codes are meaningful so the tool can run unattended:
+
+* ``0`` - clean, nothing found
+* ``1`` - findings above the reporting threshold
+* ``2`` - usage or runtime error
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Sequence
+
+from . import __version__
+from .hunt.scanner import (
+    RuleSet,
+    diff_findings,
+    load_baseline,
+    scan,
+    write_baseline,
+)
+from .report import json_report, sarif, table, theme
+
+EXIT_CLEAN = 0
+EXIT_FINDINGS = 1
+EXIT_ERROR = 2
+
+PROG = "shellsweep"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Construct the top-level argument parser."""
+    parser = argparse.ArgumentParser(
+        prog=PROG,
+        description=(
+            "Scan a web root for web shells and suspicious files, "
+            "or check a domain for publicly exposed sensitive paths."
+        ),
+        epilog="Read-only: hunt never modifies or deletes anything it scans.",
+    )
+    parser.add_argument("--version", action="version", version=f"{PROG} {__version__}")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    _add_hunt_parser(subparsers)
+    return parser
+
+
+def _add_hunt_parser(subparsers: argparse._SubParsersAction) -> None:
+    hunt = subparsers.add_parser(
+        "hunt",
+        help="scan a local web root for web shells",
+        description="Walk a directory tree and score every file for web shell indicators.",
+    )
+    hunt.add_argument("path", type=Path, help="web root to scan")
+    hunt.add_argument(
+        "--min-score",
+        type=int,
+        default=25,
+        metavar="N",
+        help="only report files scoring at least N (default: 25, i.e. medium and above)",
+    )
+    hunt.add_argument(
+        "--rules",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help="load detection rules from DIR instead of the bundled set",
+    )
+    hunt.add_argument(
+        "--ext",
+        default=None,
+        metavar="LIST",
+        help="comma-separated extensions to scan, e.g. 'php,js' (default: built-in set)",
+    )
+    hunt.add_argument(
+        "--exclude",
+        default=None,
+        metavar="LIST",
+        help="comma-separated directory names to skip (added to the default set)",
+    )
+    hunt.add_argument(
+        "--max-size",
+        type=int,
+        default=None,
+        metavar="BYTES",
+        help="skip files larger than BYTES (default: 2 MiB)",
+    )
+    hunt.add_argument(
+        "--follow-symlinks",
+        action="store_true",
+        help="follow symlinked directories (off by default; avoids symlink loops)",
+    )
+    hunt.add_argument(
+        "--no-context",
+        action="store_true",
+        help="disable location, filename, permission, and magic-byte checks",
+    )
+    hunt.add_argument("--json", action="store_true", help="emit JSON instead of a table")
+    hunt.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0")
+    hunt.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="list every reason per finding, not just the strongest",
+    )
+    hunt.add_argument(
+        "--baseline",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="write the current findings to FILE as a baseline",
+    )
+    hunt.add_argument(
+        "--diff",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="compare against a baseline and report only new or worsened findings",
+    )
+
+
+def _parse_list(value: str | None) -> frozenset[str] | None:
+    """Parse a comma-separated CLI list into a lowercase set."""
+    if not value:
+        return None
+    items = [item.strip().lower().lstrip(".") for item in value.split(",")]
+    return frozenset(item for item in items if item)
+
+
+def run_hunt(args: argparse.Namespace) -> int:
+    """Execute the ``hunt`` subcommand and return an exit code."""
+    if not args.path.exists():
+        print(f"{PROG}: error: path does not exist: {args.path}", file=sys.stderr)
+        return EXIT_ERROR
+    if not args.path.is_dir():
+        print(f"{PROG}: error: not a directory: {args.path}", file=sys.stderr)
+        return EXIT_ERROR
+
+    try:
+        ruleset = RuleSet.from_directory(args.rules)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"{PROG}: error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    try:
+        result = scan(
+            args.path,
+            ruleset=ruleset,
+            min_score=max(args.min_score, 1),
+            enable_context=not args.no_context,
+            extensions=_parse_list(args.ext),
+            excludes=_coerce_excludes(args.exclude),
+            max_bytes=args.max_size,
+            follow_symlinks=args.follow_symlinks,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"{PROG}: error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    except KeyboardInterrupt:
+        print(f"{PROG}: interrupted", file=sys.stderr)
+        return EXIT_ERROR
+
+    findings = result.findings
+    if args.diff is not None:
+        try:
+            baseline = load_baseline(args.diff)
+        except (OSError, ValueError) as exc:
+            print(f"{PROG}: error: cannot read baseline {args.diff}: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        findings = diff_findings(findings, baseline)
+
+    if args.baseline is not None:
+        try:
+            write_baseline(result, args.baseline)
+        except OSError as exc:
+            print(f"{PROG}: error: cannot write baseline: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        if not args.json and not args.sarif:
+            print(f"Baseline written to {args.baseline} ({len(result.findings)} finding(s)).")
+
+    if args.sarif:
+        document = sarif.build(findings, result.root)
+        print(sarif.dumps(document))
+    elif args.json:
+        payload = result.as_dict()
+        # A diff rewrites the finding list and the level tally, so rebuild both
+        # from the post-diff set rather than reporting the raw scan.
+        payload["findings"] = [finding.as_dict() for finding in findings]
+        payload["counts"] = _recount(findings)
+        payload["diff_applied"] = args.diff is not None
+        print(json_report.dumps(json_report.envelope("hunt", payload)))
+    else:
+        painter = theme.Painter(theme.color_enabled())
+        print(table.render_findings(findings, painter, verbose=args.verbose))
+        print()
+        print(table.render_scan_summary(result, painter))
+
+    return EXIT_FINDINGS if findings else EXIT_CLEAN
+
+
+def _coerce_excludes(value: str | None) -> frozenset[str] | None:
+    """Merge user-supplied excludes with the defaults."""
+    from .hunt.walker import DEFAULT_EXCLUDES
+
+    extra = _parse_list(value)
+    if not extra:
+        return None
+    return frozenset(DEFAULT_EXCLUDES | set(extra))
+
+
+def _recount(findings: Sequence) -> dict[str, int]:
+    """Recount levels after a diff, so the JSON summary matches the output."""
+    counts = {"high": 0, "medium": 0, "low": 0}
+    for finding in findings:
+        counts[finding.level] = counts.get(finding.level, 0) + 1
+    return counts
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Program entry point."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "hunt":
+        return run_hunt(args)
+    parser.print_help(sys.stderr)
+    return EXIT_ERROR
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

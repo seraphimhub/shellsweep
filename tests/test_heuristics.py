@@ -32,7 +32,13 @@ def test_max_token_entropy_finds_long_blob() -> None:
 def test_direct_taint_flow_is_detected() -> None:
     signals = h.detect_taint_flow("<?php system($_GET['cmd']);")
     assert any(signal.rule_id == "heuristic.input_to_sink" for signal in signals)
-    assert signals[0].weight == 45
+    assert signals[0].weight == 40
+
+
+def test_file_sink_scores_lower_than_execution_sink() -> None:
+    include = h.detect_taint_flow("<?php include($_GET['page']);")
+    assert include[0].rule_id == "heuristic.input_to_file"
+    assert include[0].weight < 20
 
 
 def test_assigned_taint_flow_is_detected() -> None:

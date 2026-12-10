@@ -9,7 +9,7 @@ rules:
   - id: php.obfuscation.base64_decode
     description: base64_decode in source
     type: regex
-    weight: 12
+    weight: 6
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
@@ -24,13 +24,12 @@ rules:
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
       - '(eval|assert|create_function)\s*\(\s*(base64_decode|gzinflate|gzuncompress|str_rot13|urldecode)\s*\('
-      - '(base64_decode|gzinflate|gzuncompress|str_rot13)\s*\([^)]{0,200}\)\s*\)\s*;'
     tags: [php, obfuscation, rce]
 
   - id: php.obfuscation.compression
     description: gzip stream inflated at runtime
     type: regex
-    weight: 22
+    weight: 8
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
@@ -40,7 +39,7 @@ rules:
   - id: php.obfuscation.rot13
     description: str_rot13 used to hide a string
     type: regex
-    weight: 20
+    weight: 10
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
@@ -50,7 +49,7 @@ rules:
   - id: php.obfuscation.variable_variable
     description: variable variable or dynamic constant lookup
     type: regex
-    weight: 18
+    weight: 10
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
       - '\$\$[A-Za-z_]'
@@ -60,11 +59,11 @@ rules:
   - id: php.obfuscation.hex_blob
     description: long run of hex escapes or numeric char codes
     type: regex
-    weight: 24
+    weight: 12
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
-      - '(\\x[0-9a-fA-F]{2}){10,}'
-      - '(chr\s*\(\s*\d{1,3}\s*\)\s*\.\s*){5,}'
+      - '(\\x[0-9a-fA-F]{2}){16,}'
+      - '(chr\s*\(\s*\d{1,3}\s*\)\s*\.\s*){6,}'
     tags: [php, obfuscation]
 
   # A backdoor gate looks like: isset($_GET['x']) && $_GET['x'] == 'secret'.
@@ -74,7 +73,7 @@ rules:
   - id: php.obfuscation.globals_gate
     description: request parameter compared against a literal as an access gate
     type: regex
-    weight: 20
+    weight: 8
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:

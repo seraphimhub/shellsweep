@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-#: Superglobals that carry attacker-controlled data in PHP.
+#: Superglobals and request helpers that carry attacker-controlled data in PHP.
 USER_INPUT_SOURCES = (
     "$_GET",
     "$_POST",
@@ -20,12 +20,16 @@ USER_INPUT_SOURCES = (
     "$_COOKIE",
     "$_FILES",
     "$_SERVER['HTTP_",
+    '$_SERVER["HTTP_',
     "$HTTP_GET_VARS",
     "$HTTP_POST_VARS",
+    "$HTTP_RAW_POST_DATA",
+    "php://input",
 )
 
-#: Functions that turn data into code execution, file writes, or shell access.
-DANGEROUS_FUNCTIONS = (
+#: Functions that execute code or a command. Input reaching one of these is the
+#: strongest single indicator of a shell.
+EXECUTION_SINKS = (
     "eval",
     "assert",
     "system",
@@ -38,7 +42,12 @@ DANGEROUS_FUNCTIONS = (
     "create_function",
     "call_user_func",
     "call_user_func_array",
-    "preg_replace",
+)
+
+#: Functions that read or write data without directly executing it. Input
+#: reaching these is suspicious but routine in frameworks, so it scores far
+#: lower than an execution sink.
+FILE_SINKS = (
     "file_put_contents",
     "fwrite",
     "fputs",
@@ -55,7 +64,12 @@ DANGEROUS_FUNCTIONS = (
     "fsockopen",
 )
 
+DANGEROUS_FUNCTIONS = EXECUTION_SINKS + FILE_SINKS
+
 #: Functions whose presence is meaningful only when decoding or hiding code.
+#: Common string helpers such as ``pack``, ``chr`` and ``urldecode`` are left
+#: out: they appear in ordinary serialization and URL handling code far too
+#: often to say anything about intent.
 OBFUSCATION_FUNCTIONS = (
     "base64_decode",
     "gzinflate",
@@ -63,19 +77,21 @@ OBFUSCATION_FUNCTIONS = (
     "gzdecode",
     "str_rot13",
     "strrev",
-    "urldecode",
-    "rawurldecode",
     "convert_uuencode",
     "convert_uudecode",
     "hex2bin",
-    "pack",
-    "chr",
-    "ord",
     "openssl_decrypt",
     "mcrypt_decrypt",
-    "htmlspecialchars_decode",
 )
 
+_RE_EXEC_SINK = re.compile(
+    r"\b(" + "|".join(re.escape(fn) for fn in EXECUTION_SINKS) + r")\s*\(",
+    re.IGNORECASE,
+)
+_RE_FILE_SINK = re.compile(
+    r"\b(" + "|".join(re.escape(fn) for fn in FILE_SINKS) + r")\s*\(",
+    re.IGNORECASE,
+)
 _RE_DANGEROUS_CALL = re.compile(
     r"\b(" + "|".join(re.escape(fn) for fn in DANGEROUS_FUNCTIONS) + r")\s*\(",
     re.IGNORECASE,
@@ -84,7 +100,10 @@ _RE_OBFUSCATION_CALL = re.compile(
     r"\b(" + "|".join(re.escape(fn) for fn in OBFUSCATION_FUNCTIONS) + r")\s*\(",
     re.IGNORECASE,
 )
-_RE_INPUT = re.compile("|".join(re.escape(src) for src in USER_INPUT_SOURCES), re.IGNORECASE)
+_RE_INPUT = re.compile(
+    "|".join(re.escape(src) for src in USER_INPUT_SOURCES) + r"|getenv\s*\(",
+    re.IGNORECASE,
+)
 
 # A single long contiguous run of characters with no whitespace: typical of a
 # packed or encoded payload blob sitting in a source file.
@@ -103,9 +122,7 @@ _RE_DYNAMIC_CALL = re.compile(r"\$[A-Za-z_]\w*\s*\([^)]*\)\s*;")
 # Concatenation of many encoded fragments, a common way to dodge signatures.
 _RE_CONCAT_BLOB = re.compile(r"(?:['\"][A-Za-z0-9+/=]{8,}['\"]\s*\.\s*){4,}")
 
-_RE_EVAL_LIKE = re.compile(
-    r"\b(?:eval|assert|create_function|preg_replace)\s*\(\s*['\"]", re.IGNORECASE
-)
+_RE_EVAL_LIKE = re.compile(r"\b(?:eval|assert|create_function)\s*\(\s*['\"]", re.IGNORECASE)
 _RE_GOBAL_REQ = re.compile(r"\b(?:include|require)(?:_once)?\s*\(?\s*\$", re.IGNORECASE)
 
 
@@ -185,41 +202,65 @@ def excerpt_at(text: str, line_no: int, limit: int = 160) -> str:
     return ""
 
 
+def _find_sink(line: str) -> tuple[str, str] | None:
+    """Return ``(kind, function_name)`` for the first sink on a line."""
+    match = _RE_EXEC_SINK.search(line)
+    if match:
+        return "exec", match.group(1)
+    match = _RE_FILE_SINK.search(line)
+    if match:
+        return "file", match.group(1)
+    return None
+
+
 def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
     """Find user input that reaches a dangerous call.
 
     Two passes over the file:
 
-    1. Direct flow - input and a dangerous call on the same line.
-    2. Assigned flow - input is stored in a variable that a dangerous call
-       uses within ``window`` lines. This catches the common
-       ``$cmd = $_GET['c']; system($cmd);`` shape without a full parser.
+    1. Direct flow - input and a sink on the same line.
+    2. Assigned flow - input is stored in a variable that a sink uses within
+       ``window`` lines. This catches ``$cmd = $_GET['c']; system($cmd);``
+       without a full parser.
 
-    This is deliberately shallow. It is a heuristic that produces evidence, not
-    a dataflow proof, and it is weighted highest because a confirmed flow is
-    the strongest single indicator of an actual shell.
+    Execution sinks carry most of the weight. A file or include sink is a much
+    weaker signal: every framework reads a request parameter and passes it to
+    ``include`` or ``file_put_contents`` somewhere. The distinction is what
+    keeps a clean WordPress tree from scoring as a shell.
+
+    This is deliberately shallow: it produces evidence, not a dataflow proof.
     """
     signals: list[Signal] = []
     lines = text.splitlines()
+    weights = {"exec": (40, 35), "file": (12, 10)}
 
     for line_no, line in enumerate(lines, start=1):
-        if _RE_INPUT.search(line) and _RE_DANGEROUS_CALL.search(line):
-            match = _RE_DANGEROUS_CALL.search(line)
-            func = match.group(1) if match else "a dangerous function"
-            signals.append(
-                Signal(
-                    rule_id="heuristic.input_to_sink",
-                    description=f"user input flows directly into {func}()",
-                    weight=45,
-                    line=line_no,
-                    excerpt=_excerpt(line),
+        has_input = _RE_INPUT.search(line) is not None
+        if has_input:
+            direct = _find_sink(line)
+            if direct is not None:
+                kind, func = direct
+                weight = weights[kind][0]
+                signals.append(
+                    Signal(
+                        rule_id=(
+                            "heuristic.input_to_sink"
+                            if kind == "exec"
+                            else "heuristic.input_to_file"
+                        ),
+                        description=f"user input flows directly into {func}()",
+                        weight=weight,
+                        line=line_no,
+                        excerpt=_excerpt(line),
+                    )
                 )
-            )
-            # One finding per line is enough; more would just inflate the score.
-            continue
+                # One finding per line is enough; more would just inflate the score.
+                continue
 
+        if not has_input:
+            continue
         assignment = re.search(r"(\$[A-Za-z_]\w*)\s*=\s*[^;]*", line)
-        if not assignment or not _RE_INPUT.search(line):
+        if not assignment:
             continue
         variable = re.escape(assignment.group(1))
         # Look ahead for that variable reaching a sink.
@@ -228,22 +269,28 @@ def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
             if index >= len(lines):
                 break
             candidate = lines[index]
-            if re.search(variable + r"\s*[^=]", candidate) and _RE_DANGEROUS_CALL.search(candidate):
-                sink = _RE_DANGEROUS_CALL.search(candidate)
-                signals.append(
-                    Signal(
-                        rule_id="heuristic.taint_flow",
-                        description=(
-                            f"user input stored in {assignment.group(1)} reaches "
-                            f"{sink.group(1) if sink else 'a dangerous call'}() "
-                            f"{offset} line(s) later"
-                        ),
-                        weight=40,
-                        line=line_no,
-                        excerpt=_excerpt(candidate),
-                    )
+            if not re.search(variable + r"\s*[^=]", candidate):
+                continue
+            indirect = _find_sink(candidate)
+            if indirect is None:
+                continue
+            kind, func = indirect
+            weight = weights[kind][1]
+            signals.append(
+                Signal(
+                    rule_id=(
+                        "heuristic.taint_flow" if kind == "exec" else "heuristic.taint_to_file"
+                    ),
+                    description=(
+                        f"user input stored in {assignment.group(1)} reaches "
+                        f"{func}() {offset} line(s) later"
+                    ),
+                    weight=weight,
+                    line=line_no,
+                    excerpt=_excerpt(candidate),
                 )
-                break
+            )
+            break
 
     return signals
 
@@ -265,16 +312,16 @@ def detect_obfuscation(text: str) -> list[Signal]:
         )
 
     checks = (
-        (_RE_EVAL_LIKE, "heuristic.eval_string", "eval-like call on a string literal", 35),
-        (_RE_CHR_CHAIN, "heuristic.chr_chain", "chr() chain builds a payload", 30),
-        (_RE_HEX_ESCAPES, "heuristic.hex_escapes", "long run of \\x hex escapes", 28),
+        (_RE_EVAL_LIKE, "heuristic.eval_string", "eval-like call on a string literal", 20),
+        (_RE_CHR_CHAIN, "heuristic.chr_chain", "chr() chain builds a payload", 25),
+        (_RE_HEX_ESCAPES, "heuristic.hex_escapes", "long run of \\x hex escapes", 12),
         (
             _RE_VARIABLE_VARIABLE,
             "heuristic.variable_variable",
             "variable variable hides a name",
-            22,
+            10,
         ),
-        (_RE_CONCAT_BLOB, "heuristic.concat_blob", "concatenated encoded fragments", 25),
+        (_RE_CONCAT_BLOB, "heuristic.concat_blob", "concatenated encoded fragments", 15),
     )
     for pattern, rule_id, description, weight in checks:
         match = pattern.search(text)
@@ -291,7 +338,7 @@ def detect_obfuscation(text: str) -> list[Signal]:
             Signal(
                 rule_id="heuristic.decoder_stack",
                 description="multiple decoder functions chained: " + ", ".join(sorted(decoders)),
-                weight=20,
+                weight=10,
                 line=_line_of(text, first.start()) if first else 0,
                 excerpt=excerpt_at(text, _line_of(text, first.start())) if first else "",
             )
@@ -299,12 +346,12 @@ def detect_obfuscation(text: str) -> list[Signal]:
 
     if _RE_GOBAL_REQ.search(text):
         match = _RE_GOBAL_REQ.search(text)
-        add("heuristic.dynamic_include", "include/require of a variable path", 30, match, text)
+        add("heuristic.dynamic_include", "include/require of a variable path", 8, match, text)
 
     return signals
 
 
-def detect_high_entropy(text: str, threshold: float = 5.2, min_length: int = 120) -> list[Signal]:
+def detect_high_entropy(text: str, threshold: float = 5.4, min_length: int = 120) -> list[Signal]:
     """Flag a long, high-entropy token - the signature of an embedded blob."""
     score, token = max_token_entropy(text, min_length=min_length)
     if score < threshold or not token:
@@ -314,7 +361,7 @@ def detect_high_entropy(text: str, threshold: float = 5.2, min_length: int = 120
         Signal(
             rule_id="heuristic.high_entropy_blob",
             description=f"high-entropy blob ({score:.2f} bits/char, {len(token)} chars)",
-            weight=25,
+            weight=15,
             line=line_no,
             excerpt=_excerpt(token),
         )

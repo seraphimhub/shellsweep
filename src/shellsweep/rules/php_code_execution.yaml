@@ -33,7 +33,7 @@ rules:
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
-      - '\$_(GET|POST|REQUEST|COOKIE|FILES)\s*\[[^\]]{0,40}\][^;\n]{0,100}\b(eval|assert|system|shell_exec|passthru|proc_open|popen|exec|include|require|create_function|call_user_func)\s*\('
+      - '\$_(GET|POST|REQUEST|COOKIE|FILES)\s*\[[^\]]{0,40}\][^;\n]{0,100}\b(eval|assert|system|shell_exec|passthru|proc_open|popen|exec|create_function|call_user_func)\s*\('
       - '\b(eval|assert|system|shell_exec|passthru|proc_open|popen|exec)\s*\(\s*\$_(GET|POST|REQUEST|COOKIE|FILES)'
     tags: [php, rce, taint]
 

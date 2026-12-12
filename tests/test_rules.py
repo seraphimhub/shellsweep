@@ -154,6 +154,27 @@ def test_missing_rules_directory_raises(tmp_path) -> None:
         load_rules(tmp_path / "does-not-exist")
 
 
+def test_malformed_yaml_is_a_rule_error(tmp_path) -> None:
+    """A syntax error is the operator's mistake, not a crash.
+
+    The document below is a missing quote away from valid, which is exactly how
+    a hand-edited rule file breaks. The CLI catches ValueError and exits 2;
+    ``yaml.YAMLError`` is not a ValueError, so before this it escaped as a
+    traceback and the documented exit code did not hold.
+    """
+    (tmp_path / "bad.yaml").write_text(
+        "version: 1\nrules:\n  - id: x\n    patterns: [unclosed\n", encoding="utf-8"
+    )
+    with pytest.raises(RuleError, match="not a valid rule document"):
+        load_rules(tmp_path)
+
+
+def test_malformed_json_is_a_rule_error(tmp_path) -> None:
+    (tmp_path / "bad.json").write_text('{"rules": [', encoding="utf-8")
+    with pytest.raises(RuleError, match="not a valid rule document"):
+        load_rules(tmp_path)
+
+
 # An entropy rule is documented as supported, so it has to be evaluated. A rule
 # that loads, increments ``rules_loaded`` and then never runs is worse than one
 # that is rejected on load: the contributor sees no error and no effect.

@@ -109,6 +109,17 @@ def test_invalid_rules_directory_exits_two(web_root: Path, capsys) -> None:
     assert "rules directory not found" in capsys.readouterr().err
 
 
+def test_malformed_rule_file_exits_two(web_root: Path, tmp_path, capsys) -> None:
+    """A rule file that is not valid YAML is a usage error, not a traceback."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "bad.yaml").write_text(
+        "version: 1\nrules:\n  - id: x\n    patterns: [unclosed\n", encoding="utf-8"
+    )
+    assert main(["hunt", str(web_root), "--rules", str(rules_dir)]) == EXIT_ERROR
+    assert "not a valid rule document" in capsys.readouterr().err
+
+
 def test_baseline_diff_suppresses_known_findings(web_root: Path, tmp_path, capsys) -> None:
     baseline = tmp_path / "baseline.json"
     assert main(["hunt", str(web_root), "--baseline", str(baseline)]) == EXIT_FINDINGS

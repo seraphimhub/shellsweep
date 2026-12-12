@@ -127,12 +127,25 @@ def _parse_rule(raw: dict[str, Any], source: str) -> Rule:
 
 
 def load_rule_file(path: Path) -> list[Rule]:
-    """Load and validate every rule in a single YAML or JSON file."""
-    text = path.read_text(encoding="utf-8")
-    if path.suffix.lower() == ".json":
-        document = json.loads(text)
-    else:
-        document = yaml.safe_load(text)
+    """Load and validate every rule in a single YAML or JSON file.
+
+    A syntax error in the document is reported as a :class:`RuleError`, the
+    same way a bad rule inside it is. ``yaml.YAMLError`` is not a
+    ``ValueError``, so letting it escape would print a traceback and break the
+    documented exit code 2 for a rule set the operator was told to fix.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise RuleError(f"{path.name}: not valid UTF-8: {exc}") from exc
+
+    try:
+        if path.suffix.lower() == ".json":
+            document = json.loads(text)
+        else:
+            document = yaml.safe_load(text)
+    except (json.JSONDecodeError, yaml.YAMLError) as exc:
+        raise RuleError(f"{path.name}: not a valid rule document: {exc}") from exc
 
     if document is None:
         return []

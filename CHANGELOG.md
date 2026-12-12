@@ -2,6 +2,16 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
+## [Unreleased]
+
+### Fixed
+
+- **A rule file with a syntax error exits 2 instead of raising.** A hand-edited
+  YAML or JSON rule set that did not parse raised ``yaml.YAMLError``, which is
+  not a ``ValueError`` and so escaped the CLI's handler: the operator got a
+  traceback and the documented exit code was wrong. It is now a ``RuleError``
+  naming the file, like every other rule-set mistake.
+
 ## [0.1.1] - 2026-12-10
 
 A pass over the detection gaps and the failure modes that hid them. Several of

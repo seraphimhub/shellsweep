@@ -143,6 +143,20 @@ with self-signed certificates.
 Use a custom catalogue with `--paths FILE`; see `src/shellsweep/data/paths.yaml`
 for the format.
 
+### Updating rules without upgrading the tool
+
+Rules ship inside the package, so a new detection normally arrives with a new
+release. To use a newer or locally tuned rule set without upgrading:
+
+```bash
+shellsweep hunt /var/www/html --rules /etc/shellsweep/rules
+```
+
+Point `--rules` at a directory of YAML or JSON files and the bundled set is
+ignored. Use `shellsweep hunt --list-rules --rules DIR` to see what a
+repository of rules loads to, and keep a copy of the directory under version
+control so a change can be reviewed and reverted.
+
 ## What it detects
 
 **Execution and input flow**
@@ -272,6 +286,10 @@ look-alikes that trigger the same rules without being executable.
   framework can look suspicious for the wrong reasons.
 - No deobfuscation engine. Encoded payloads are flagged, not decoded and
   analysed.
+- Media and archive files are read at their edges only: the first and last
+  8 KiB. A payload placed in the middle of a large asset is not seen. Archive
+  members are not opened, so a shell inside a zip is found only if the archive
+  itself carries a signature.
 - `exposed` checks a fixed catalogue. It cannot discover paths that are not in
   the list, and a custom 404 page that returns a valid-looking file can still
   fool the validators. Treat "confirmed" as strong evidence, not proof.
@@ -298,6 +316,10 @@ python -m build
 ```
 
 CI runs lint and tests on Python 3.9 through 3.13.
+
+The package ships a `py.typed` marker (PEP 561), so an editor or a `mypy` run
+in a project that depends on `shellsweep` uses the annotations instead of
+ignoring them.
 
 ## License
 

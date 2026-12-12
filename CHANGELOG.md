@@ -6,6 +6,11 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Added
 
+- **The package ships a `py.typed` marker.** The annotations were already
+  enforced by `mypy --strict` in CI, but without the PEP 561 marker an editor
+  or type checker in a project that depends on `shellsweep` ignored them.
+  README now documents both the marker and how to run a newer rule set with
+  `--rules` without upgrading the tool.
 - **`hunt --list-rules`.** Prints the id, weight, type, and description of
   every rule that a run would load, and exits 0. It reads a `--rules`
   directory when one is given, so a custom set can be diffed against the

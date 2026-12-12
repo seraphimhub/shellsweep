@@ -149,6 +149,46 @@ def test_path_rule_negate_inverts_match() -> None:
     assert not set_.match_path(rule, "wp-content/themes/x.php")
 
 
+def _write_rule(tmp_path, body: str) -> None:
+    (tmp_path / "custom.yaml").write_text("version: 1\nrules:\n" + body, encoding="utf-8")
+
+
+def test_unknown_regex_flag_is_rejected(tmp_path) -> None:
+    """A flag the compiler ignores would mean something the author did not write."""
+    _write_rule(
+        tmp_path,
+        "  - id: x\n    weight: 5\n    flags: iz\n    patterns: ['x']\n",
+    )
+    with pytest.raises(RuleError, match="unknown regex flag"):
+        load_rules(tmp_path)
+
+
+def test_weight_outside_0_to_100_is_rejected(tmp_path) -> None:
+    """The score is capped at 100, so a larger weight cannot mean what it says."""
+    _write_rule(tmp_path, "  - id: x\n    weight: 140\n    patterns: ['x']\n")
+    with pytest.raises(RuleError, match="weight must be between 0 and 100"):
+        load_rules(tmp_path)
+
+
+def test_negate_on_a_regex_rule_is_rejected(tmp_path) -> None:
+    """negate has an evaluator only for path rules; elsewhere it was a no-op."""
+    _write_rule(
+        tmp_path,
+        "  - id: x\n    weight: 5\n    negate: true\n    patterns: ['x']\n",
+    )
+    with pytest.raises(RuleError, match="only applies to type 'path'"):
+        load_rules(tmp_path)
+
+
+def test_non_numeric_entropy_fields_are_rejected(tmp_path) -> None:
+    _write_rule(
+        tmp_path,
+        "  - id: x\n    type: entropy\n    weight: 5\n    min_length: wide\n",
+    )
+    with pytest.raises(RuleError, match="min_length an integer"):
+        load_rules(tmp_path)
+
+
 def test_missing_rules_directory_raises(tmp_path) -> None:
     with pytest.raises(FileNotFoundError):
         load_rules(tmp_path / "does-not-exist")

@@ -27,6 +27,10 @@ DEFAULT_RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
 #: without one would load cleanly and then do nothing on every file.
 RULE_TYPES = frozenset({"regex", "entropy", "path"})
 
+#: Regex flags a rule may ask for. Anything else would be ignored by the
+#: compiler, so the rule would silently mean something other than it says.
+RULE_FLAGS = frozenset("imsx")
+
 
 class RuleError(ValueError):
     """Raised when a rule document is malformed."""
@@ -109,6 +113,34 @@ def _parse_rule(raw: dict[str, Any], source: str) -> Rule:
         weight = int(raw.get("weight", 0))
     except (TypeError, ValueError) as exc:
         raise RuleError(f"rule {rule_id!r}: weight must be an integer") from exc
+    if not 0 <= weight <= 100:
+        raise RuleError(f"rule {rule_id!r}: weight must be between 0 and 100")
+
+    flags = str(raw.get("flags", ""))
+    unknown_flags = sorted(set(flags.lower()) - RULE_FLAGS)
+    if unknown_flags:
+        raise RuleError(
+            f"rule {rule_id!r}: unknown regex flag(s) {', '.join(unknown_flags)} "
+            f"(expected any of {', '.join(sorted(RULE_FLAGS))})"
+        )
+
+    negate = raw.get("negate", False)
+    if not isinstance(negate, bool):
+        raise RuleError(f"rule {rule_id!r}: negate must be true or false")
+    if negate and rule_type != "path":
+        raise RuleError(f"rule {rule_id!r}: 'negate' only applies to type 'path'")
+
+    try:
+        threshold = float(raw.get("threshold", 4.5))
+        min_length = int(raw.get("min_length", 40))
+    except (TypeError, ValueError) as exc:
+        raise RuleError(
+            f"rule {rule_id!r}: threshold must be a number and min_length an integer"
+        ) from exc
+    if not 0.0 <= threshold <= 8.0:
+        raise RuleError(f"rule {rule_id!r}: threshold must be between 0 and 8 bits per character")
+    if min_length < 1:
+        raise RuleError(f"rule {rule_id!r}: min_length must be at least 1")
 
     return Rule(
         id=rule_id,
@@ -120,10 +152,10 @@ def _parse_rule(raw: dict[str, Any], source: str) -> Rule:
         file_types=tuple(
             t.lower().lstrip(".") for t in _as_tuple(raw.get("file_types"), "file_types", rule_id)
         ),
-        negate=bool(raw.get("negate", False)),
-        threshold=float(raw.get("threshold", 4.5)),
-        min_length=int(raw.get("min_length", 40)),
-        flags=str(raw.get("flags", "")),
+        negate=negate,
+        threshold=threshold,
+        min_length=min_length,
+        flags=flags,
         source=source,
     )
 

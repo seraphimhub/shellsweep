@@ -78,9 +78,9 @@ LEVEL   SCORE  PATH
 ------------------------------
 HIGH       87  wp-content/uploads/2024/logo.php
               user input stored in $cmd reaches system() 2 line(s) later (+2 more)
-              access: 4 request(s) from 203.0.113.7 (4) at 10/Dec/2026:09:12:44 .. 10/Dec/2026:09:19:02
-MEDIUM     44  wp-content/cache/block.php
-              base64_decode in source (+1 more)
+              access: active: 4 request(s) from 203.0.113.7 (4) at 10/Dec/2026:09:12:44 .. 10/Dec/2026:09:19:02; POST 200 (3), GET 200 (1)
+HIGH       96  wp-content/cache/block.php
+              decoded payload handed straight to eval (+6 more)
 
 Scan complete
   root:     /var/www/html
@@ -104,6 +104,7 @@ Useful flags:
 | `--no-context` | Disable location, filename, permission, and magic-byte checks. |
 | `-v` | List every reason per finding, not only the strongest. |
 | `--access-log FILE` | Correlate findings with an nginx/Apache access log. |
+| `--fail-on LEVEL` | Exit 1 only for findings at `low`, `medium`, or `high` (default `low`). |
 | `--wordpress` | Verify core files against the official checksum API. |
 | `--wp-locale LOCALE` | Locale for the checksum lookup (default `en_US`). |
 | `--baseline FILE` | Write current findings as a baseline. |
@@ -125,8 +126,8 @@ CONF          STATUS  PATH
 --------------------------
 confirmed        200  https://example.com/.env
                     environment file with KEY=value entries
-confirmed        200  https://example.com/.git/HEAD
-                    Git HEAD reference
+confirmed        200  https://example.com/.git/
+                    Git repository exposed (/.git/, /.git/HEAD)
 likely           200  https://example.com/phpmyadmin/index.php
                     phpMyAdmin reachable
 
@@ -140,6 +141,10 @@ HTTP behaviour: `GET` only, a truthful `shellsweep/<version>` User-Agent, a
 per-request timeout, a global delay between requests (default 200 ms), and at
 most four workers. TLS verification is on; `--insecure` exists for lab hosts
 with self-signed certificates.
+
+`exposed` also accepts `--fail-on`. A `confirmed` result counts as high, a
+`likely` result as medium, and a `possible` result as low, so
+`--fail-on high` makes CI fail only on confirmed exposures.
 
 Use a custom catalogue with `--paths FILE`; see `src/shellsweep/data/paths.yaml`
 for the format.
@@ -167,6 +172,10 @@ control so a change can be reviewed and reverted.
 - Superglobals (`$_GET`, `$_POST`, `$_REQUEST`, `$_COOKIE`, `$_FILES`,
   the request line in `$_SERVER`, `getenv('HTTP_*')`, `php://input`) flowing
   into an execution sink, directly or through a variable
+- The same flow in JSP (`request.getParameter` to `Runtime.exec`), ASP/ASPX
+  (`Request` to `Process.Start`), and CGI/shell (`$QUERY_STRING`, `%ENV`, or
+  `param()` to `exec`, `system`, or a backtick command), including through one
+  intermediate variable
 - Dynamic dispatch through a runtime-built function name
 - Taint flow stops at a sanitizer: `intval()`, `escapeshellarg()`, a hash, or a
   cast means the value cannot carry a command, and is not reported
@@ -192,6 +201,9 @@ control so a change can be reviewed and reverted.
   `<?php`
 - PHP source inside a file named as a media or archive file (`avatar.jpg`),
   which needs no header and passes every extension and MIME check
+- A PHP payload behind a valid JPEG, PNG, or GIF header (polyglot). The block
+  from `<?php` to `?>` is scored with the PHP rules and heuristics, and the line
+  numbers point into the original image file
 
 **JSP, ASPX, and CGI**
 
@@ -238,9 +250,27 @@ One rule counts once per file, no matter how many times it matches. A single
 directory, with a disguised filename, is a conviction. The report always lists
 the reasons so you can see which combination produced the score.
 
+Overlapping rules do not add up in full. Signals are grouped by line and rule
+family (`php.*`, `heuristic.*`, `context.*`). In a group the heaviest weight
+counts completely and every other weight in that group adds 25%. One line like
+`eval(gzinflate(base64_decode(...)))` is one call, so it earns the heaviest
+rule plus a fraction of the rest, not five full weights. File-level checks with
+no line number form one group per family.
+
+A finding built only from context - an upload directory, a disguised name, a
+recent mtime - is capped at medium (59) and printed with `[context-only]`. It
+says the file is in the wrong place, not what it does, so it must not look like
+a content finding.
+
 A commented-out call adds no weight, and neither does request data that passes
 through `intval()`, `escapeshellarg()`, `basename()`, a hash, or a cast. Those
 values cannot carry a command, so the pair is not reported.
+
+An access log can raise a score. A 2xx POST, or a 2xx request carrying a
+parameter such as `cmd` or `c`, adds 10 points and marks the file `active`; it
+is then sorted to the top. A request that only produced 404 or 403 raises
+nothing. Every excerpt and path is sanitised before printing, so control bytes
+in a filename show up as `\x1b` text, never as a terminal command.
 
 ## Adding a rule
 
@@ -273,11 +303,13 @@ Entropy and path-glob rules are also supported (`type: entropy`, `type: path`).
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Clean, nothing at or above the threshold |
-| 1 | Findings (or exposed paths) reported |
+| 0 | Clean, nothing at or above `--fail-on` |
+| 1 | At least one finding at or above `--fail-on` (default `low`) |
 | 2 | Usage or runtime error |
 
 These are stable so the tool can run from cron or CI without parsing output.
+`--fail-on medium` or `--fail-on high` also works with `exposed`, where
+`confirmed` maps to high, `likely` to medium, and `possible` to low.
 
 ## Benchmarks
 
@@ -329,9 +361,9 @@ look-alikes that trigger the same rules without being executable.
 - Rules are tuned against a clean WordPress tree, which costs recall at the
   margin: of the 2035 samples, 12 files reported at ≥25 by an earlier build
   now score below it (one of them used to reach ≥40).
-- JSP, ASPX, and CGI checks match within one line. A request read on one line
-  and a process call on the next are caught only when both rules fire on their
-  own, and their weights add up.
+- The non-PHP flow check follows one intermediate variable within six lines.
+  A value passed through a helper function, an array field, or more variable
+  hops can still be missed.
 - Comments are ignored in PHP files only. A shell signature quoted in a JSP or
   ASP comment is still scored.
 - Symlinks are skipped by default to avoid loops; `--follow-symlinks` opts in.

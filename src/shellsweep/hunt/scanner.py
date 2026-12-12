@@ -10,7 +10,10 @@ never convicts a file:
 * ``heuristic`` - taint flow, obfuscation, entropy.
 * ``context`` - location, filename, permissions, magic bytes.
 
-The final score is the sum, capped at 100. Levels:
+Signals on the same line from the same rule family are one piece of evidence:
+the heaviest counts completely and the rest add 25% (see :func:`combine`). A
+finding built only from ``context`` signals is capped at medium. The total is
+capped at 100. Levels:
 
 ===========  =====
 Score        Level

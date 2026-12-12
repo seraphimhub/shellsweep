@@ -2,9 +2,29 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
-## [Unreleased]
+## [0.1.2] - 2026-12-13
+
+A pass over the findings from a realistic test site. The scanner saw the right
+files but scored them for the wrong reasons in several places.
 
 ### Changed
+
+- **Overlapping evidence is no longer summed in full.** Signals are grouped by
+  line and rule family, and inside a group the heaviest rule counts completely
+  while the others add 25%. A line like
+  `eval(gzinflate(base64_decode(...)))` used to earn five full weights for one
+  call and 89 points. A finding built only from context is now capped at medium
+  and marked `[context-only]` in the table, JSON, and SARIF.
+- **Access-log activity changes the order of the report.** A 2xx POST, or a 2xx
+  request with a parameter such as `cmd` or `c`, adds 10 points and marks the
+  file active. The access line now shows method and status, for example
+  `POST 200 (3)`, and the JSON and SARIF carry the same data. A 404 or 403
+  probe still adds nothing.
+- **Control characters are visible instead of stripped.** One sanitiser is used
+  for every text path and for JSON and SARIF excerpts. ESC, NUL, and other
+  control bytes print as `\x1b`, `\x00`, and so on, so a hostile filename or
+  excerpt cannot drive the terminal. Long excerpts are cut near 200 characters
+  and the original byte count is kept in `excerpt_bytes`.
 
 - **Commented-out code and documentation no longer score.** PHP comments are
   blanked before the rules and the heuristics run, and the blanking keeps every
@@ -28,6 +48,17 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Added
 
+- **Request data is traced into process calls for JSP, ASPX, and CGI.** Each
+  language gets the same line-based flow check PHP had, including one
+  intermediate variable. The three sample shells now reach high on a neutral
+  page path, with no help from a suspicious directory.
+- **The PHP block inside a polyglot image is analysed.** When a JPEG, PNG, or
+  GIF has a valid header and an embedded `<?php` block, the block is run through
+  the PHP rules and heuristics and the line numbers are mapped back to the
+  image file. `avatar.jpg` with `shell_exec` behind its header now reaches high.
+- **`--fail-on low|medium|high`.** Choose the level that makes the run exit 1.
+  The default stays `low`, so any finding fails; `exposed` maps `confirmed` to
+  high, `likely` to medium, and `possible` to low.
 - **JSP, ASPX, and CGI shells have rules of their own.** The PHP rules key off
   superglobals and PHP function names, so `Runtime.getRuntime().exec(...)`,
   `CreateObject("WScript.Shell")`, the China Chopper one-liner, and a CGI script
@@ -53,6 +84,13 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Fixed
 
+- **A taint flow reports the sink line and both excerpts.** The PHP heuristic
+  used to report the assignment line while quoting the call several lines
+  below. The signal now carries the sink line plus `source_line` and
+  `source_excerpt`, and verbose output shows both.
+- **`.git/HEAD` and `.git/` are one finding.** A readable Git directory used to
+  appear twice in the exposed report. The entries are merged into a single
+  `Git repository exposed` result, with `.git/config` still reported on its own.
 - **A variable is followed by name, not by prefix.** The old lookahead matched
   `$c` inside `$config`, so an input assigned to `$c` looked like it reached any
   later sink that mentioned a longer name with the same start.

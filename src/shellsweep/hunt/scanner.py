@@ -80,18 +80,24 @@ class Finding:
     size: int = 0
     mtime: float = 0.0
     context_only: bool = False
+    active: bool = False
+    access: dict[str, object] | None = None
 
     def as_dict(self) -> dict[str, object]:
         """Serialise to a plain dict for JSON and SARIF reporters."""
-        return {
+        payload: dict[str, object] = {
             "path": self.path,
             "score": self.score,
             "level": self.level,
             "size": self.size,
             "mtime": self.mtime,
             "context_only": self.context_only,
+            "active": self.active,
             "reasons": [reason.as_dict() for reason in self.reasons],
         }
+        if self.access is not None:
+            payload["access"] = self.access
+        return payload
 
     @property
     def rule_ids(self) -> list[str]:

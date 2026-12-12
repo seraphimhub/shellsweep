@@ -42,6 +42,7 @@ def test_finding_dict_has_stable_keys() -> None:
         "size",
         "mtime",
         "context_only",
+        "active",
         "reasons",
     }
     assert {"rule_id", "description", "weight", "line", "excerpt"} <= set(payload["reasons"][0])

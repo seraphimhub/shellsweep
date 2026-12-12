@@ -308,6 +308,9 @@ def run_hunt(args: argparse.Namespace) -> int:
         except OSError as exc:
             print(f"{PROG}: error: cannot read access log: {exc}", file=sys.stderr)
             return EXIT_ERROR
+        # A successful POST (or a shell parameter in a 2xx request) is proof
+        # that the file ran, so it raises the score and sorts the file first.
+        logs.apply_access(findings, access)
 
     if args.sarif:
         document = sarif.build(findings, result.root)
@@ -316,14 +319,7 @@ def run_hunt(args: argparse.Namespace) -> int:
         payload = result.as_dict()
         # A diff rewrites the finding list and the level tally, so rebuild both
         # from the post-diff set rather than reporting the raw scan.
-        payload["findings"] = [
-            (
-                {**finding.as_dict(), "access": access[finding.path].as_dict()}
-                if access and finding.path in access
-                else finding.as_dict()
-            )
-            for finding in findings
-        ]
+        payload["findings"] = [finding.as_dict() for finding in findings]
         payload["counts"] = _recount(findings)
         payload["diff_applied"] = args.diff is not None
         if access is not None:

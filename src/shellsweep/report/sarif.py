@@ -68,6 +68,8 @@ def build(findings: Sequence[Any], root: str = ".") -> dict[str, Any]:
         message_parts = [f"score {finding.score}/100 ({finding.level})"]
         if getattr(finding, "context_only", False):
             message_parts.append("context-only: no evidence from file content")
+        if getattr(finding, "active", False):
+            message_parts.append("active: access log shows the file being used")
         message_parts.extend(
             f"{reason.rule_id}: {sanitize_text(reason.description)}" for reason in finding.reasons
         )
@@ -83,6 +85,8 @@ def build(findings: Sequence[Any], root: str = ".") -> dict[str, Any]:
                     "level": finding.level,
                     "ruleIds": finding.rule_ids,
                     "contextOnly": bool(getattr(finding, "context_only", False)),
+                    "active": bool(getattr(finding, "active", False)),
+                    **({"access": finding.access} if getattr(finding, "access", None) else {}),
                 },
             }
         )

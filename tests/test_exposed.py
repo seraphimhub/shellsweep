@@ -43,12 +43,19 @@ ROUTES: dict[str, tuple[int, str, bytes]] = {
 }
 
 
+FLAKY_PATH = "/flaky.php"
+FLAKY_LOCK = threading.Lock()
+#: One entry per request to FLAKY_PATH, so a test can count the retries.
+FLAKY_ATTEMPTS: list[int] = []
+
 SLOW_PATH = "/slow.php"
 SLOW_SECONDS = 1.5
 BIG_PATH = "/big.php"
 BIG_ENV_BODY = "".join(f"APP_SETTING_{index}=value-{index}\n" for index in range(300)).encode()
 # A real route, so an oversized body exercises the client's read cap.
 ROUTES[BIG_PATH] = (200, "text/plain", BIG_ENV_BODY)
+# The answer once the flaky route stops returning 503.
+ROUTES[FLAKY_PATH] = (200, "text/plain", ENV_BODY.encode())
 SAME_HOST_REDIRECT = "/redirect-same.php"
 OFFSITE_REDIRECT = "/redirect-offsite.php"
 
@@ -59,6 +66,18 @@ class Handler(BaseHTTPRequestHandler):
     offsite_base = ""
 
     def do_GET(self) -> None:  # noqa: N802 - http.server API
+        if self.path == FLAKY_PATH:
+            with FLAKY_LOCK:
+                FLAKY_ATTEMPTS.append(1)
+                attempt = len(FLAKY_ATTEMPTS)
+            if attempt <= 2:
+                body = b"<html><body>Service unavailable</body></html>"
+                self.send_response(503)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self._write(body)
+                return
         if self.path == SAME_HOST_REDIRECT:
             self._redirect("/.env")
             return
@@ -318,6 +337,43 @@ def test_cli_reports_a_missing_wordlist(server: str, tmp_path, capsys) -> None:
     code = main(["exposed", server, "--wordlist", str(tmp_path / "nope.txt"), "--delay", "0"])
     assert code == EXIT_ERROR
     assert "wordlist not found" in capsys.readouterr().err
+
+
+def test_transient_failure_is_retried(server: str, tmp_path) -> None:
+    FLAKY_ATTEMPTS.clear()
+    catalogue = write_catalogue(tmp_path, FLAKY_PATH.lstrip("/"), "env")
+    report = check_paths(server, paths_file=catalogue, delay=0, retries=2)
+    assert [result.path for result in report.results] == [FLAKY_PATH.lstrip("/")]
+    assert len(FLAKY_ATTEMPTS) == 3
+
+
+def test_retries_can_be_disabled(server: str, tmp_path) -> None:
+    FLAKY_ATTEMPTS.clear()
+    catalogue = write_catalogue(tmp_path, FLAKY_PATH.lstrip("/"), "env")
+    report = check_paths(server, paths_file=catalogue, delay=0, retries=0)
+    assert report.results == []
+    assert len(FLAKY_ATTEMPTS) == 1
+
+
+def test_cli_retries_flag_reaches_the_checker(server: str, tmp_path, capsys) -> None:
+    FLAKY_ATTEMPTS.clear()
+    catalogue = write_catalogue(tmp_path, FLAKY_PATH.lstrip("/"), "env")
+    code = main(["exposed", server, "--paths", str(catalogue), "--retries", "2", "--delay", "0"])
+    assert code == EXIT_FINDINGS
+    assert "flaky.php" in capsys.readouterr().out
+
+
+def test_retry_delay_grows_and_honours_retry_after() -> None:
+    from shellsweep.exposed.checker import MAX_RETRY_AFTER, _RawResponse, retry_delay
+
+    assert retry_delay(None, 1, 0.0) == 0.0
+    assert retry_delay(None, 2, 0.5) == 1.0
+    honoured = _RawResponse(429, "", {"Retry-After": "2"}, b"", "", "http://x/")
+    assert retry_delay(honoured, 1, 0.0) == 2.0
+    hostile = _RawResponse(503, "", {"retry-after": "9999"}, b"", "", "http://x/")
+    assert retry_delay(hostile, 1, 0.0) == MAX_RETRY_AFTER
+    nonsense = _RawResponse(503, "", {"Retry-After": "soon"}, b"", "", "http://x/")
+    assert retry_delay(nonsense, 1, 0.0) == 0.0
 
 
 def test_cli_reports_exposed_paths(server: str, capsys) -> None:

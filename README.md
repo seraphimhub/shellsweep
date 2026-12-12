@@ -156,7 +156,9 @@ shows only its PEM header, and a registry token is reported by its entry shape.
 
 HTTP behaviour: `GET` only, a truthful `shellsweep/<version>` User-Agent, a
 per-request timeout, and a global delay between requests. TLS verification is
-on by default.
+on by default. A connection failure, a timeout, a `429`, or a `5xx` is tried
+once more after a short wait, and a `Retry-After` header is honoured up to five
+seconds. A `404` or a `403` is an answer about the path, so it is never retried.
 
 | Flag | Purpose |
 | --- | --- |
@@ -166,6 +168,7 @@ on by default.
 | `--timeout SECONDS` | Per-request timeout (default 10). |
 | `--concurrency N` | Parallel requests (default 4). |
 | `--delay SECONDS` | Minimum gap between requests (default 0.2). |
+| `--retries N` | Retry a failed connection or a `429`/`5xx` N times (default 1, `0` disables). |
 | `--insecure` | Skip TLS certificate verification (lab and self-signed hosts only). |
 | `--json` | Emit the JSON document instead of the table. |
 | `-v` | Show the matched evidence for every result. |

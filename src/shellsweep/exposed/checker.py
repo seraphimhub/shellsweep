@@ -30,6 +30,11 @@ DEFAULT_TIMEOUT = 10.0
 DEFAULT_CONCURRENCY = 4
 DEFAULT_DELAY = 0.2
 DEFAULT_MAX_BYTES = 64 * 1024
+DEFAULT_RETRIES = 1
+#: Status codes that mean "try again", not "this is what the file says".
+RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+#: Longest Retry-After the checker will honour; a hostile header must not stall a run.
+MAX_RETRY_AFTER = 5.0
 #: Kind used for paths that arrive without a validator, from ``--path`` or a
 #: wordlist line with no second column.
 EXTRA_KIND = "auto"
@@ -239,7 +244,74 @@ def normalise_target(target: str) -> str:
     return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
 
 
+def _header(headers: dict[str, str], name: str) -> str:
+    """Read a header without depending on its capitalisation."""
+    wanted = name.lower()
+    for key, value in headers.items():
+        if key.lower() == wanted:
+            return value
+    return ""
+
+
+def retry_delay(response: _RawResponse | None, attempt: int, base: float) -> float:
+    """Return how long to wait before retry number ``attempt`` (1-based).
+
+    The wait doubles with each attempt and never falls below the configured
+    request delay. A ``Retry-After`` in the response wins when it is longer,
+    but is capped so a broken server cannot park the scanner.
+    """
+    wait = base * (2 ** (attempt - 1)) if base > 0 else 0.0
+    if response is None:
+        return wait
+    header = _header(response.headers, "Retry-After").strip()
+    if not header.isdigit():
+        return wait
+    return max(wait, min(float(header), MAX_RETRY_AFTER))
+
+
 def _fetch(
+    url: str,
+    *,
+    timeout: float,
+    max_bytes: int,
+    limiter: RateLimiter,
+    context: ssl.SSLContext,
+    retries: int = DEFAULT_RETRIES,
+) -> _RawResponse:
+    """Fetch ``url``, retrying a rate-limited or temporarily broken answer.
+
+    A retry applies to a connection failure, a timeout, and the status codes in
+    :data:`RETRY_STATUSES`. A 404 or a 403 is an answer about the path, so it is
+    never retried.
+    """
+    attempt = 0
+    while True:
+        try:
+            response = _fetch_once(
+                url,
+                timeout=timeout,
+                max_bytes=max_bytes,
+                limiter=limiter,
+                context=context,
+            )
+        except (urllib.error.URLError, OSError):
+            if attempt >= max(retries, 0):
+                raise
+            attempt += 1
+            wait = retry_delay(None, attempt, limiter.delay)
+            if wait > 0:
+                time.sleep(wait)
+            continue
+
+        if response.status not in RETRY_STATUSES or attempt >= max(retries, 0):
+            return response
+        attempt += 1
+        wait = retry_delay(response, attempt, limiter.delay)
+        if wait > 0:
+            time.sleep(wait)
+
+
+def _fetch_once(
     url: str,
     *,
     timeout: float,
@@ -299,9 +371,17 @@ def _check_one(
     context: ssl.SSLContext,
     control: soft404.SoftNotFound,
     control_token: str,
+    retries: int = DEFAULT_RETRIES,
 ) -> CheckResult | None:
     url = f"{base}/{urllib.parse.quote(spec.path, safe='/~')}"
-    response = _fetch(url, timeout=timeout, max_bytes=max_bytes, limiter=limiter, context=context)
+    response = _fetch(
+        url,
+        timeout=timeout,
+        max_bytes=max_bytes,
+        limiter=limiter,
+        context=context,
+        retries=retries,
+    )
 
     if response.status == 404:
         return None
@@ -396,6 +476,7 @@ def check_paths(
     verify_tls: bool = True,
     extra_paths: Sequence[str] = (),
     wordlist_file: Path | str | None = None,
+    retries: int = DEFAULT_RETRIES,
 ) -> ExposedReport:
     """Check every catalogue path on ``target``.
 
@@ -406,6 +487,7 @@ def check_paths(
         extra_paths: Ad-hoc paths added on top of the catalogue; each one gets
             the ``auto`` validator.
         wordlist_file: File of extra paths, ``path`` or ``path kind`` per line.
+        retries: Extra attempts for a failed connection or a ``429``/``5xx``.
 
     Raises:
         ValueError: the target or catalogue is invalid.
@@ -441,6 +523,7 @@ def check_paths(
             max_bytes=max_bytes,
             limiter=limiter,
             context=context,
+            retries=retries,
         )
     except (OSError, urllib.error.URLError) as exc:
         raise OSError(f"cannot reach {base}: {exc}") from exc
@@ -470,6 +553,7 @@ def check_paths(
                 context=context,
                 control=control,
                 control_token=token,
+                retries=retries,
             ): spec
             for spec in specs
         }

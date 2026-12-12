@@ -235,6 +235,15 @@ def _add_exposed_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         help="minimum gap between requests (default: 0.2)",
     )
     exposed.add_argument(
+        "--retries",
+        type=int,
+        default=1,
+        metavar="N",
+        help=(
+            "retry a failed connection or a 429/5xx response N times (default: 1, set 0 to disable)"
+        ),
+    )
+    exposed.add_argument(
         "--insecure",
         action="store_true",
         help="skip TLS certificate verification (lab and self-signed hosts only)",
@@ -414,6 +423,7 @@ def run_exposed(args: argparse.Namespace) -> int:
             verify_tls=not args.insecure,
             extra_paths=args.extra_paths or (),
             wordlist_file=args.wordlist,
+            retries=max(args.retries, 0),
         )
     except (FileNotFoundError, ValueError) as exc:
         print(f"{PROG}: error: {exc}", file=sys.stderr)

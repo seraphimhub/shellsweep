@@ -14,3 +14,9 @@ htmlcov/
 .env.*
 scan-results/
 baseline.json
+# Claude Code (lokal saja, jangan di-commit)
+CLAUDE*
+.claude/
+
+# Freebuff session data (lokal saja)
+.freebuff/

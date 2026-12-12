@@ -63,6 +63,48 @@ def test_taint_flow_returns_early_without_a_sink() -> None:
     assert h.detect_taint_flow(source) == []
 
 
+def test_taint_flow_ignores_sanitized_input() -> None:
+    """A value reduced to an integer cannot carry a second command."""
+    assert h.detect_taint_flow("<?php system(intval($_GET['id']));") == []
+    assert h.detect_taint_flow("<?php system(escapeshellarg($_GET['d']));") == []
+    assert h.detect_taint_flow("<?php\n$id = (int) $_GET['id'];\nsystem('kill ' . $id);\n") == []
+
+
+def test_taint_flow_still_fires_without_a_sanitizer() -> None:
+    assert h.detect_taint_flow("<?php system('ls ' . $_GET['d']);")
+
+
+def test_taint_flow_ignores_server_environment_lookups() -> None:
+    """getenv('EDITOR') reads the host, not the visitor."""
+    assert h.detect_taint_flow("<?php system(getenv('EDITOR'));") == []
+    assert h.detect_taint_flow("<?php system(getenv('HTTP_X_CMD'));")
+
+
+def test_taint_flow_matches_a_variable_name_as_a_whole_word() -> None:
+    """``$c`` is not a prefix of ``$config``."""
+    source = "<?php\n$c = $_GET['x'];\n$config = 1;\nsystem($config);\n"
+    assert h.detect_taint_flow(source) == []
+
+
+def test_assert_is_treated_as_an_execution_sink() -> None:
+    signals = h.detect_taint_flow("<?php\n$a = $_GET['x'];\nassert($a);\n")
+    assert any(signal.rule_id == "heuristic.taint_flow" for signal in signals)
+
+
+def test_raw_query_string_is_a_source() -> None:
+    source = "<?php\n$q = $_SERVER['QUERY_STRING'];\nsystem($q);\n"
+    assert any(signal.weight >= 35 for signal in h.detect_taint_flow(source))
+
+
+def test_mask_php_comments_keeps_offsets_and_line_count() -> None:
+    text = "<?php\n// system($_GET['c']);\n/*\n block\n*/\necho 'http://x';\n"
+    masked = h.mask_php_comments(text)
+    assert len(masked) == len(text)
+    assert masked.count("\n") == text.count("\n")
+    assert "system($_GET" not in masked
+    assert "http://x" in masked
+
+
 def test_taint_flow_window_is_bounded() -> None:
     filler = "\n".join("echo 'noise';" for _ in range(30))
     source = f"<?php\n$c = $_GET['a'];\n{filler}\nsystem($c);\n"

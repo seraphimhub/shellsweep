@@ -54,6 +54,18 @@ rules:
       # digest is compared against a fixed value, the same reasoning the gate
       # rule in php_obfuscation.yaml follows.
       - '(md5|sha1)\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)[^;\n]{0,120}(===?|!==?)'
+    tags: [webshell, auth]
+
+  # Writing a login flag to the session is what every hand-written login form
+  # does, so it cannot carry the weight of a hardcoded-password gate. On its own
+  # it is a hint that joins other evidence; it never convicts a file by itself.
+  - id: shell.session_flag_write
+    description: login state written straight to the session
+    type: regex
+    weight: 8
+    flags: i
+    file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
+    patterns:
       - '\$_SESSION\s*\[\s*["'']?(logged|auth|admin|login|user)["'']?\s*\]\s*=\s*(1|true|["'']\w*["''])'
     tags: [webshell, auth]
 

@@ -21,6 +21,17 @@ USER_INPUT_SOURCES = (
     "$_FILES",
     "$_SERVER['HTTP_",
     '$_SERVER["HTTP_',
+    # The rest of the request line is attacker-controlled too. A shell that
+    # reads the raw query string or the rewritten URI is as exposed as one that
+    # reads $_GET, and frameworks hand these to includes and redirects.
+    "$_SERVER['QUERY_STRING']",
+    '$_SERVER["QUERY_STRING"]',
+    "$_SERVER['REQUEST_URI']",
+    '$_SERVER["REQUEST_URI"]',
+    "$_SERVER['PHP_SELF']",
+    '$_SERVER["PHP_SELF"]',
+    "$_SERVER['PATH_INFO']",
+    '$_SERVER["PATH_INFO"]',
     "$HTTP_GET_VARS",
     "$HTTP_POST_VARS",
     "$HTTP_RAW_POST_DATA",
@@ -31,6 +42,8 @@ USER_INPUT_SOURCES = (
 #: strongest single indicator of a shell.
 EXECUTION_SINKS = (
     "eval",
+    # ``assert`` was in the rule files but not in this list, so an assigned
+    # value reaching it (``$a = $_GET['x']; assert($a);``) scored nothing.
     "assert",
     "system",
     "exec",
@@ -100,10 +113,67 @@ _RE_OBFUSCATION_CALL = re.compile(
     r"\b(" + "|".join(re.escape(fn) for fn in OBFUSCATION_FUNCTIONS) + r")\s*\(",
     re.IGNORECASE,
 )
+#: ``getenv('EDITOR')`` and ``getenv('HOME')`` read the server's environment,
+#: which the visitor does not control. Only a bare ``getenv()`` (every variable)
+#: and a header lookup such as ``getenv('HTTP_X_CMD')`` carry request data, so
+#: only those are treated as a source. Matching every call made a site's own
+#: configuration reads look like attacker input.
 _RE_INPUT = re.compile(
-    "|".join(re.escape(src) for src in USER_INPUT_SOURCES) + r"|getenv\s*\(",
+    "|".join(re.escape(src) for src in USER_INPUT_SOURCES) + r"|getenv\s*\(\s*(?:\)|['\"]HTTP_)",
     re.IGNORECASE,
 )
+
+#: Wrappers that make a value safe for the sink it feeds. ``intval`` returns an
+#: integer, ``escapeshellarg`` quotes for the shell, and a hash is hex, so none
+#: of them can carry a command. ``basename`` does the same job for a file path:
+#: it cannot climb out of its directory or name a remote URL.
+SAFE_FOR_EXECUTION = frozenset(
+    {
+        "intval",
+        "floatval",
+        "boolval",
+        "abs",
+        "count",
+        "strlen",
+        "escapeshellarg",
+        "escapeshellcmd",
+        "md5",
+        "sha1",
+        "hash",
+        "password_hash",
+        "crc32",
+        "bin2hex",
+        "uniqid",
+        "random_int",
+        "wp_unique_filename",
+    }
+)
+
+SAFE_FOR_FILE = frozenset(
+    {
+        "intval",
+        "floatval",
+        "boolval",
+        "abs",
+        "count",
+        "strlen",
+        "md5",
+        "sha1",
+        "hash",
+        "crc32",
+        "bin2hex",
+        "basename",
+        "sanitize_file_name",
+        "sanitize_key",
+        "wp_unique_filename",
+    }
+)
+
+_RE_WRAPPER_BEFORE_INPUT = re.compile(r"([A-Za-z_]\w*)\s*\(\s*$")
+_RE_CAST_BEFORE_INPUT = re.compile(
+    r"\(\s*(?:int|integer|float|double|bool)\s*\)\s*$", re.IGNORECASE
+)
+_RE_VALIDATING_FILTER = re.compile(r"FILTER_(?:VALIDATE|SANITIZE)_[A-Z_]+")
 
 # A single long contiguous run of characters with no whitespace: typical of a
 # packed or encoded payload blob sitting in a source file.
@@ -264,15 +334,89 @@ def excerpt_at(text: str, line_no: int, limit: int = 160) -> str:
     return ""
 
 
-def _find_sink(line: str) -> tuple[str, str] | None:
-    """Return ``(kind, function_name)`` for the first sink on a line."""
+#: A PHP comment, matched only outside a string literal. The string
+#: alternatives come first so ``//`` inside ``'http://...'`` is left alone.
+#: ``#[`` is excluded because PHP 8 attributes start with the same two
+#: characters and are code, not a comment.
+_RE_COMMENT_OR_STRING = re.compile(
+    r"'(?:\\.|[^'\\])*'"
+    r'|"(?:\\.|[^"\\])*"'
+    r"|`(?:\\.|[^`\\])*`"
+    r"|/\*.*?\*/"
+    r"|//[^\n]*"
+    r"|#(?!\[)[^\n]*",
+    re.DOTALL,
+)
+
+
+def mask_php_comments(text: str) -> str:
+    """Blank PHP comments while keeping every offset and line number.
+
+    A shell signature quoted in a docblock is documentation, and a commented-out
+    call is not executed, so neither should score. The comments are replaced by
+    spaces rather than removed: the line numbers in the report and the excerpt
+    offsets stay valid, and a multi-line block comment keeps its newlines.
+    """
+    if "//" not in text and "/*" not in text and "#" not in text:
+        return text
+
+    def blank(match: re.Match[str]) -> str:
+        chunk = match.group(0)
+        if chunk[0] in "'\"`":
+            return chunk
+        return re.sub(r"[^\n]", " ", chunk)
+
+    return _RE_COMMENT_OR_STRING.sub(blank, text)
+
+
+def _find_sink(line: str) -> tuple[str, str, int] | None:
+    """Return ``(kind, function_name, offset)`` for the first sink on a line."""
     match = _RE_EXEC_SINK.search(line)
     if match:
-        return "exec", match.group(1)
+        return "exec", match.group(1), match.start()
     match = _RE_FILE_SINK.search(line)
     if match:
-        return "file", match.group(1)
+        return "file", match.group(1), match.start()
     return None
+
+
+def _input_is_sanitized(line: str, offset: int, kind: str) -> bool:
+    """Return True when the input at ``offset`` is wrapped in a safe call.
+
+    ``system(escapeshellarg($_GET['c']))`` cannot run a second command and
+    ``include(basename($_GET['f']))`` cannot climb out of its directory, so a
+    flow through those wrappers is not evidence. ``(int)`` casts are handled
+    too. ``filter_var`` counts only with a validating or sanitizing filter,
+    because ``FILTER_DEFAULT`` leaves the value unchanged.
+    """
+    prefix = line[:offset]
+    if _RE_CAST_BEFORE_INPUT.search(prefix):
+        return True
+
+    wrapper = _RE_WRAPPER_BEFORE_INPUT.search(prefix)
+    if wrapper is None:
+        return False
+    name = wrapper.group(1).lower()
+    if name in (SAFE_FOR_EXECUTION if kind == "exec" else SAFE_FOR_FILE):
+        return True
+    if name == "filter_var":
+        return _RE_VALIDATING_FILTER.search(line[offset:]) is not None
+    return False
+
+
+def _uses_variable(line: str, variable: str) -> bool:
+    r"""Return True when ``line`` uses ``variable`` as a value.
+
+    ``$c`` must not match ``$config``: the old pattern ``\$c\s*[^=]`` did, and
+    that turned a variable assigned from the request into a false flow into any
+    later sink that happened to mention a longer name with the same prefix.
+    """
+    for match in re.finditer(re.escape(variable) + r"(?![A-Za-z0-9_])", line):
+        rest = line[match.end() :].lstrip()
+        if rest.startswith("=") and not rest.startswith("=="):
+            continue
+        return True
+    return False
 
 
 def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
@@ -284,6 +428,11 @@ def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
     2. Assigned flow - input is stored in a variable that a sink uses within
        ``window`` lines. This catches ``$cmd = $_GET['c']; system($cmd);``
        without a full parser.
+
+    Input that passes through a sanitizing wrapper is skipped. ``intval``,
+    ``escapeshellarg``, a hash, or a ``(int)`` cast produces a value that cannot
+    carry a command, and reporting ``system(intval($_GET['id']))`` as a shell
+    taught operators to ignore the report.
 
     Execution sinks carry most of the weight. A file or include sink is a much
     weaker signal: every framework reads a request parameter and passes it to
@@ -304,12 +453,22 @@ def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
     weights = {"exec": (40, 35), "file": (12, 10)}
 
     for line_no, line in enumerate(lines, start=1):
-        has_input = _RE_INPUT.search(line) is not None
-        if has_input:
-            direct = _find_sink(line)
-            if direct is not None:
-                kind, func = direct
-                weight = weights[kind][0]
+        source = _RE_INPUT.search(line)
+        if source is None:
+            continue
+
+        direct = _find_sink(line)
+        # The sink name sits before its argument, so the input has to be inside
+        # the open parentheses. Without this, ``system($fixed); $x = $_GET['a'];``
+        # on one line read as a flow from the input into the earlier call.
+        inside_call = False
+        if direct is not None:
+            opening = line[direct[2] : source.start()]
+            inside_call = opening.count("(") > opening.count(")")
+
+        if direct is not None and inside_call:
+            kind, func, _ = direct
+            if not _input_is_sanitized(line, source.start(), kind):
                 signals.append(
                     Signal(
                         rule_id=(
@@ -319,43 +478,41 @@ def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
                             "php.input_to_sink" if kind == "exec" else "heuristic.input_to_file"
                         ),
                         description=f"user input flows directly into {func}()",
-                        weight=weight,
+                        weight=weights[kind][0],
                         line=line_no,
                         excerpt=_excerpt(line),
                     )
                 )
-                # One finding per line is enough; more would just inflate the score.
-                continue
-
-        if not has_input:
+            # One finding per line is enough; more would just inflate the score.
             continue
+
         assignment = re.search(r"(\$[A-Za-z_]\w*)\s*=\s*[^;]*", line)
         if not assignment:
             continue
-        variable = re.escape(assignment.group(1))
+        variable = assignment.group(1)
         # Look ahead for that variable reaching a sink.
         for offset in range(1, window + 1):
             index = line_no - 1 + offset
             if index >= len(lines):
                 break
             candidate = lines[index]
-            if not re.search(variable + r"\s*[^=]", candidate):
+            if not _uses_variable(candidate, variable):
                 continue
             indirect = _find_sink(candidate)
             if indirect is None:
                 continue
-            kind, func = indirect
-            weight = weights[kind][1]
+            kind, func, _ = indirect
+            if _input_is_sanitized(line, source.start(), kind):
+                break
             signals.append(
                 Signal(
                     rule_id=(
                         "heuristic.taint_flow" if kind == "exec" else "heuristic.taint_to_file"
                     ),
                     description=(
-                        f"user input stored in {assignment.group(1)} reaches "
-                        f"{func}() {offset} line(s) later"
+                        f"user input stored in {variable} reaches {func}() {offset} line(s) later"
                     ),
-                    weight=weight,
+                    weight=weights[kind][1],
                     line=line_no,
                     excerpt=_excerpt(candidate),
                 )
@@ -479,6 +636,7 @@ __all__ = [
     "excerpt_at",
     "has_user_input",
     "looks_like_php",
+    "mask_php_comments",
     "max_token_entropy",
     "obfuscation_call_names",
     "shannon_entropy",

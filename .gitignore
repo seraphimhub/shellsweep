@@ -14,6 +14,3 @@ htmlcov/
 .env.*
 scan-results/
 baseline.json
-
-# Freebuff session data (lokal saja)
-.freebuff/

@@ -28,6 +28,13 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Added
 
+- **JSP, ASPX, and CGI shells have rules of their own.** The PHP rules key off
+  superglobals and PHP function names, so `Runtime.getRuntime().exec(...)`,
+  `CreateObject("WScript.Shell")`, the China Chopper one-liner, and a CGI script
+  passing `$q->param('cmd')` to the shell used to score nothing. Fifteen rules
+  cover the request-to-process pair, the eval and reflection primitives, known
+  panel markers, and a server page renamed to a static extension. JSP, JSPX,
+  ASP, and ASPX now count as executable code in an upload directory.
 - **`assert()` and the raw request line are traced.** `assert` was named in the
   rule files but missing from the heuristic sink list, so an assigned value
   reaching it scored nothing. `$_SERVER['QUERY_STRING']`, `REQUEST_URI`,

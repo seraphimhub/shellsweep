@@ -84,7 +84,7 @@ MEDIUM     44  wp-content/cache/block.php
 Scan complete
   root:     /var/www/html
   scanned:  1842 file(s) in 0.41s
-  rules:    28 loaded
+  rules:    44 loaded
   skipped:  17 by type, 3 by size, 2 excluded dir(s), 0 symlink(s), 0 unreadable
   findings: 1 high  1 medium  0 low
 Access log: 4 request(s) matched flagged file(s).
@@ -191,6 +191,19 @@ control so a change can be reviewed and reverted.
   `<?php`
 - PHP source inside a file named as a media or archive file (`avatar.jpg`),
   which needs no header and passes every extension and MIME check
+
+**JSP, ASPX, and CGI**
+
+- `Runtime.getRuntime().exec()`, `ProcessBuilder`, the Java script engine, and
+  a class loaded by name then instantiated
+- Classic ASP `CreateObject("WScript.Shell")`, `Process.Start`, and the
+  China Chopper one-liner (`eval(Request...)`)
+- CGI and Perl scripts that hand a request parameter to `system`, `exec`, or a
+  piped `open`, and command substitution fed by `QUERY_STRING` or `%ENV`
+- Known JSP/ASPX panel markers (jspspy, aspxspy, Behinder, Godzilla, AntSword)
+- JSP or ASP code renamed to `.txt`, `.html`, or `.js`
+- A JSP or ASPX file inside `uploads/` and similar directories counts as
+  executable code, the same as PHP
 
 **Signatures**
 

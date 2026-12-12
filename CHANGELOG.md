@@ -6,6 +6,11 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Fixed
 
+- **A payload appended past the first 8 KiB of a media file is found.** Only
+  the head of a JPEG, GIF, or archive was read, so a shell added to the end of
+  a real image - the shape an append-to-image upload produces - sat outside the
+  read window and scored zero. The tail is read as well now; the middle, which
+  holds pixel or compressed data, is still skipped.
 - **A rule file with a syntax error exits 2 instead of raising.** A hand-edited
   YAML or JSON rule set that did not parse raised ``yaml.YAMLError``, which is
   not a ``ValueError`` and so escaped the CLI's handler: the operator got a

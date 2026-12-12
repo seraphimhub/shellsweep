@@ -50,9 +50,10 @@ THRESHOLD_HIGH = 60
 #: to be meaningful, so it is skipped below this size.
 MIN_SIZE_FOR_ENTROPY = 1024
 
-#: How much of a media or archive file to read when looking for an embedded
-#: payload. Payloads are appended right after the header, so a few kilobytes
-#: is generous; reading further would only add I/O on large assets.
+#: How many bytes to read from each edge of a media or archive file when
+#: looking for an embedded payload. Payloads are appended right after the
+#: header or at the end of the file, so a few kilobytes on both sides is
+#: generous; reading the middle would only add I/O on large assets.
 MAGIC_WINDOW = 8192
 
 _FLAG_MAP = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL, "x": re.VERBOSE}
@@ -264,6 +265,36 @@ class RuleSet:
         ]
 
 
+def _read_media(path: Path, size: int) -> tuple[bytes, str] | None:
+    """Read the readable edges of a media or archive file.
+
+    Returns ``(head, text)`` where ``head`` is the leading window used for the
+    magic-byte checks and ``text`` is both windows decoded for the embedded
+    source check. Returns None when the file cannot be read.
+
+    Both edges are read on purpose. Only the head used to be, and a shell
+    appended after the image data - the usual way to hide one in a real photo -
+    sits at the end of the file, past the first window. The middle holds pixel
+    or compressed data, carries no evidence, and stays unread.
+    """
+    try:
+        with path.open("rb") as handle:
+            head = handle.read(MAGIC_WINDOW)
+            tail = b""
+            if size > 2 * MAGIC_WINDOW:
+                handle.seek(size - MAGIC_WINDOW)
+                tail = handle.read(MAGIC_WINDOW)
+    except OSError:
+        return None
+
+    text = head.decode("utf-8", errors="replace")
+    if tail:
+        # The newline keeps the two windows from forming one token, so a
+        # high-entropy boundary cannot look like a payload.
+        text = text + "\n" + tail.decode("utf-8", errors="replace")
+    return head, text
+
+
 def score_file(
     entry: FileEntry,
     text: str,
@@ -389,17 +420,13 @@ def scan(
 
     for entry in walker.walk():
         if entry.binary:
-            # Read only the header plus a small window; the remainder of a JPEG
-            # or a zip carries no evidence and can be very large.
-            try:
-                with entry.path.open("rb") as handle:
-                    raw = handle.read(MAGIC_WINDOW)
-            except OSError:
+            # Media and archives are read at their edges only; see _read_media.
+            payload = _read_media(entry.path, entry.size)
+            if payload is None:
                 walker.stats.skipped_unreadable += 1
                 errors.append(f"unreadable: {entry.relative}")
                 continue
-            head = raw
-            text = raw.decode("utf-8", errors="replace")
+            head, text = payload
         else:
             decoded = read_text(entry.path, walker.max_bytes)
             if decoded is None:

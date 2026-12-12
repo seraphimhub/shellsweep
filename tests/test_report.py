@@ -71,6 +71,29 @@ def test_table_verbose_lists_every_reason() -> None:
     assert "line 3" in text
 
 
+def test_table_verbose_shows_the_source_of_a_flow() -> None:
+    finding = Finding(
+        "uploads/x.php",
+        75,
+        "high",
+        reasons=[
+            Signal(
+                "heuristic.taint_flow",
+                "user input stored in $cmd reaches system() 2 line(s) later",
+                35,
+                line=5,
+                excerpt="system($cmd);",
+                source_line=3,
+                source_excerpt="$cmd = $_GET['c'];",
+            )
+        ],
+    )
+    text = table.render_findings([finding], PLAIN, verbose=True)
+    assert "source line 3" in text
+    assert "$cmd = $_GET['c'];" in text
+    assert "system($cmd);" in text
+
+
 def test_table_marks_a_context_only_finding() -> None:
     finding = Finding(
         "backup/wp-config.php.bak",

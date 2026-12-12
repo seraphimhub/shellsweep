@@ -197,6 +197,12 @@ def render_findings(
                 marker = paintable(f"[{reason.weight:>3}]", CYAN)
                 location = f"line {reason.line}" if reason.line else "file"
                 lines.append(f"{'':<7} {'':>5}  {marker} {reason.rule_id} ({location})")
+                source_line = getattr(reason, "source_line", 0)
+                if source_line:
+                    lines.append(f"{'':<7} {'':>5}      source line {source_line}:")
+                    source_text = getattr(reason, "source_excerpt", "")
+                    for chunk in textwrap.wrap(sanitize_text(source_text), 90) or [""]:
+                        lines.append(f"{'':<7} {'':>5}      {paintable(chunk, GREY)}")
                 if reason.excerpt:
                     for chunk in textwrap.wrap(sanitize_text(reason.excerpt), 90) or [""]:
                         lines.append(f"{'':<7} {'':>5}      {paintable(chunk, GREY)}")

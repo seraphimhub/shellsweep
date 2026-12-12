@@ -79,6 +79,7 @@ class Finding:
     reasons: list[heur.Signal] = field(default_factory=list)
     size: int = 0
     mtime: float = 0.0
+    context_only: bool = False
 
     def as_dict(self) -> dict[str, object]:
         """Serialise to a plain dict for JSON and SARIF reporters."""
@@ -88,6 +89,7 @@ class Finding:
             "level": self.level,
             "size": self.size,
             "mtime": self.mtime,
+            "context_only": self.context_only,
             "reasons": [reason.as_dict() for reason in self.reasons],
         }
 
@@ -458,11 +460,36 @@ def score_file(
     return signals
 
 
+#: Fraction of the secondary weights that still counts when several rules
+#: describe the same construct on the same line (or the same file-level
+#: category). The heaviest rule already carries the evidence, so the rest add
+#: context rather than a second full conviction.
+OVERLAP_FACTOR = 0.25
+
+#: A finding built only from context can say "this file is in the wrong place"
+#: but not what it does. It stays at MEDIUM however many context checks fire.
+CONTEXT_ONLY_CEILING = THRESHOLD_HIGH - 1
+
+
+def _rule_category(rule_id: str) -> str:
+    """Return the family of a rule id, e.g. ``php`` or ``context``."""
+    return rule_id.split(".", 1)[0]
+
+
 def combine(signals: Iterable[heur.Signal]) -> tuple[int, list[heur.Signal]]:
     """Deduplicate signals by rule id and total their weight.
 
     When a rule fires more than once in a file the heaviest instance is kept,
     so the report shows representative evidence rather than every repetition.
+
+    Overlapping evidence is not summed in full. Signals are grouped by line and
+    rule family (``php.obfuscation.*``, ``heuristic.*``, ``context.*``); inside
+    a group the heaviest weight counts completely and the others add
+    ``OVERLAP_FACTOR`` of their weight. This is what stops one line such as
+    ``eval(gzinflate(base64_decode(...)))`` - five rules describing one call -
+    from scoring as five separate problems. Signals with no line number are
+    file-level facts (an untrusted directory, a disguised name) and form one
+    group per family.
     """
     best: dict[str, heur.Signal] = {}
     for signal in signals:
@@ -470,7 +497,20 @@ def combine(signals: Iterable[heur.Signal]) -> tuple[int, list[heur.Signal]]:
         if existing is None or signal.weight > existing.weight:
             best[signal.rule_id] = signal
     ordered = sorted(best.values(), key=lambda s: (-s.weight, s.rule_id))
-    total = min(sum(signal.weight for signal in ordered), SCORE_MAX)
+
+    groups: dict[tuple[int, str], list[int]] = {}
+    for signal in ordered:
+        key = (signal.line, _rule_category(signal.rule_id))
+        groups.setdefault(key, []).append(signal.weight)
+
+    raw = 0.0
+    for weights in groups.values():
+        heaviest = max(weights)
+        raw += heaviest + OVERLAP_FACTOR * (sum(weights) - heaviest)
+
+    total = min(int(round(raw)), SCORE_MAX)
+    if ordered and all(signal.rule_id.startswith("context.") for signal in ordered):
+        total = min(total, CONTEXT_ONLY_CEILING)
     return total, ordered
 
 
@@ -558,6 +598,7 @@ def scan(
                 reasons=reasons,
                 size=entry.size,
                 mtime=entry.mtime,
+                context_only=all(reason.rule_id.startswith("context.") for reason in reasons),
             )
         )
 

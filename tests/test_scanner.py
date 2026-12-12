@@ -63,6 +63,46 @@ def test_combine_caps_at_max_score() -> None:
     assert score == SCORE_MAX
 
 
+def test_combine_discounts_overlapping_rules_on_one_line() -> None:
+    """Two rules describing the same call are one piece of evidence."""
+    score, _ = combine(
+        [
+            Signal("php.obfuscation.decode_to_eval", "eval of a decoded value", 40, line=3),
+            Signal("php.eval", "eval of a value", 25, line=3),
+        ]
+    )
+    assert score == 46  # 40 + 0.25 * 25
+
+
+def test_combine_keeps_rules_from_different_lines() -> None:
+    score, _ = combine(
+        [
+            Signal("php.eval", "eval", 25, line=3),
+            Signal("php.command_exec", "command", 15, line=5),
+        ]
+    )
+    assert score == 40
+
+
+def test_combine_caps_context_only_at_medium() -> None:
+    score, reasons = combine(
+        [
+            Signal("context.code_in_untrusted_dir", "uploads", 50),
+            Signal("context.disguised_filename", "double extension", 40),
+        ]
+    )
+    assert score == 59
+    assert all(reason.rule_id.startswith("context.") for reason in reasons)
+
+
+def test_scan_marks_a_context_only_finding(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"backup/readme.php": '<?php echo "hello";\n'})
+    finding = next(f for f in scan(root, ruleset=ruleset, min_score=1).findings)
+    assert finding.context_only is True
+    assert finding.level == LEVEL_MEDIUM
+    assert finding.score < 60
+
+
 def test_suspicious_corpus_is_detected(suspicious_dir: Path, ruleset: RuleSet) -> None:
     """Every fixture shaped like a shell must clear the default threshold."""
     result = scan(suspicious_dir, ruleset=ruleset, min_score=1)

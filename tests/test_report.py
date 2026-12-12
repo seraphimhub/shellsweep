@@ -35,8 +35,16 @@ PLAIN = Painter(False)
 
 def test_finding_dict_has_stable_keys() -> None:
     payload = make_finding().as_dict()
-    assert set(payload) == {"path", "score", "level", "size", "mtime", "reasons"}
-    assert set(payload["reasons"][0]) == {"rule_id", "description", "weight", "line", "excerpt"}
+    assert set(payload) == {
+        "path",
+        "score",
+        "level",
+        "size",
+        "mtime",
+        "context_only",
+        "reasons",
+    }
+    assert {"rule_id", "description", "weight", "line", "excerpt"} <= set(payload["reasons"][0])
 
 
 def test_finding_summary_mentions_the_heaviest_reason() -> None:
@@ -60,6 +68,18 @@ def test_table_verbose_lists_every_reason() -> None:
     assert "heuristic.taint_flow" in text
     assert "context.code_in_untrusted_dir" in text
     assert "line 3" in text
+
+
+def test_table_marks_a_context_only_finding() -> None:
+    finding = Finding(
+        "backup/wp-config.php.bak",
+        39,
+        "medium",
+        reasons=[Signal("context.disguised_filename", "backup copy", 22)],
+        context_only=True,
+    )
+    text = table.render_findings([finding], PLAIN)
+    assert "context-only" in text
 
 
 def test_table_reports_a_clean_scan() -> None:

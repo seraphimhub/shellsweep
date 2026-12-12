@@ -48,6 +48,9 @@ class FindingLike(Protocol):
     @property
     def summary(self) -> str: ...
 
+    @property
+    def context_only(self) -> bool: ...
+
 
 class AccessLike(Protocol):
     """An aggregated access-log record for one flagged file."""
@@ -179,7 +182,8 @@ def render_findings(
         level = paintable(f"{finding.level.upper():<7}", BOLD)
         score = f"{finding.score:>5}"
         path = _truncate(finding.path, 70)
-        lines.append(f"{level} {score}  {path}")
+        tag = "  [context-only]" if getattr(finding, "context_only", False) else ""
+        lines.append(f"{level} {score}  {path}{paintable(tag, DIM)}")
         lines.append(f"{'':<7} {'':>5}  {paintable(neutralize(finding.summary), DIM)}")
 
         record = access.get(finding.path) if access else None

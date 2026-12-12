@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+
+import pytest
 
 from shellsweep.cli import main
 from shellsweep.hunt.heuristics import Signal
@@ -57,6 +60,7 @@ def test_hostile_path_and_excerpt_never_reach_stdout() -> None:
     assert "\\x00" in rendered
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows rejects control characters in file names")
 def test_cli_text_and_json_output_are_clean(tmp_path, capsys) -> None:
     root = tmp_path / "site"
     root.mkdir()

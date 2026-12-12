@@ -357,6 +357,50 @@ def test_large_media_without_a_payload_stays_quiet(tmp_path, ruleset: RuleSet) -
     assert scan(tmp_path, ruleset=ruleset, min_score=1).findings == []
 
 
+def test_commented_out_shell_call_does_not_score(make_tree, ruleset: RuleSet) -> None:
+    """A docblock is not code, and a commented call is never executed.
+
+    Documentation that quotes ``system($_GET['cmd'])`` used to reach medium on
+    the strength of the regex rule alone, so a security note or a tutorial in
+    the tree looked like an incident.
+    """
+    root = make_tree(
+        {
+            "docs.php": (
+                "<?php\n"
+                "/**\n"
+                " * Never write system($_GET['cmd']) or eval(base64_decode($x)).\n"
+                " */\n"
+                "echo 'hello';\n"
+            )
+        }
+    )
+    assert scan(root, ruleset=ruleset, min_score=1).findings == []
+
+
+def test_login_session_write_is_only_a_hint(make_tree, ruleset: RuleSet) -> None:
+    """Every hand-written login form sets a session flag."""
+    root = make_tree({"login.php": "<?php\n$_SESSION['logged'] = 1;\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    reasons = {reason.rule_id for finding in result.findings for reason in finding.reasons}
+    assert "shell.session_flag_write" in reasons
+    assert not scan(root, ruleset=ruleset, min_score=DEFAULT_THRESHOLD).findings
+
+
+def test_riff_subtype_decides_the_media_format() -> None:
+    """WAV and AVI share the RIFF header; only their subtype differs."""
+    from shellsweep.hunt.context import check_magic
+
+    wav = b"RIFF" + b"\x00\x00\x00\x00" + b"WAVEfmt " + b"\x00" * 20
+    avi = b"RIFF" + b"\x00\x00\x00\x00" + b"AVI LIST" + b"\x00" * 20
+    webp = b"RIFF" + b"\x00\x00\x00\x00" + b"WEBPVP8 " + b"\x00" * 20
+    cases = ((wav, "wav", "wav"), (avi, "avi", "avi"), (webp, "webp", "webp"))
+    for head, suffix, expected in cases:
+        result = check_magic(head, suffix)
+        assert result.detected == expected
+        assert not result.mismatch
+
+
 def test_diff_reports_only_new_or_worse() -> None:
     baseline = [
         Finding("known.php", 70, LEVEL_HIGH),

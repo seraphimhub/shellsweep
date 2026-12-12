@@ -60,6 +60,12 @@ HEAD_BYTES = 512
 #: generous; reading the middle would only add I/O on large assets.
 MAGIC_WINDOW = 8192
 
+#: Suffixes that hold PHP source. Their comments are blanked before the rules
+#: run, so a docblock that quotes ``system($_GET['cmd'])`` cannot score a file.
+PHP_SOURCE_SUFFIXES = frozenset(
+    {"php", "php3", "php4", "php5", "php7", "php8", "phtml", "phar", "pht", "inc", "module"}
+)
+
 _FLAG_MAP = {"i": re.IGNORECASE, "m": re.MULTILINE, "s": re.DOTALL, "x": re.VERBOSE}
 
 
@@ -349,22 +355,33 @@ def score_file(
             signals.extend(heur.detect_embedded_php(text, suffix))
         return signals
 
+    php_source = suffix in PHP_SOURCE_SUFFIXES
+    php_shaped = php_source or heur.looks_like_php(text)
+    # Comments are not executed: a docblock quoting a shell call is
+    # documentation, and a commented-out copy of old code is not a payload.
+    # Blanking them keeps every offset and line number, so excerpts and SARIF
+    # line numbers stay correct. The PHP heuristic is gated on the suffix as
+    # well as the open tag, because a short tag (``<?system(...)``) has no
+    # ``php`` and used to skip the check entirely.
+    code = heur.mask_php_comments(text) if php_shaped else text
+
     for rule in ruleset.applicable(suffix):
         if rule.type == "regex":
-            signals.extend(ruleset.match_regex(rule, text, entry.relative))
+            haystack = code if php_source else text
+            signals.extend(ruleset.match_regex(rule, haystack, entry.relative))
         elif rule.type == "path":
             signals.extend(ruleset.match_path(rule, entry.relative))
         elif rule.type == "entropy":
-            signals.extend(ruleset.match_entropy(rule, text))
+            signals.extend(ruleset.match_entropy(rule, code))
 
     # Taint flow and obfuscation speak PHP: superglobals, variable variables,
     # chr() chains. Running them over a minified JavaScript bundle only buys
-    # false positives, so they are limited to files carrying a PHP open tag.
+    # false positives, so they run only where PHP is plausible.
     # The entropy check is language-neutral and stays on for every text file,
     # which is how an injected blob in a script is still caught.
-    if heur.looks_like_php(text):
-        signals.extend(heur.detect_taint_flow(text))
-        signals.extend(heur.detect_obfuscation(text))
+    if php_shaped:
+        signals.extend(heur.detect_taint_flow(code))
+        signals.extend(heur.detect_obfuscation(code))
     if entry.size >= MIN_SIZE_FOR_ENTROPY:
         signals.extend(heur.detect_high_entropy(text))
 

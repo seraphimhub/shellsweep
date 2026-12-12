@@ -75,7 +75,11 @@ MAGIC_SIGNATURES: tuple[tuple[bytes, str], ...] = (
     (b"GIF87a", "gif"),
     (b"GIF89a", "gif"),
     (b"BM", "bmp"),
-    (b"RIFF", "webp"),
+    # ``RIFF`` alone is a container: WAV, AVI, and WebP all start with it, so
+    # the subtype at offset 8 decides. Reporting every RIFF file as WebP made a
+    # sound file disagree with its own extension.
+    (b"II*\x00", "tiff"),
+    (b"MM\x00*", "tiff"),
     (b"\x00\x00\x01\x00", "ico"),
     (b"PK\x03\x04", "zip"),
     (b"PK\x05\x06", "zip"),
@@ -117,6 +121,16 @@ def sniff_magic(head: bytes) -> tuple[str, int]:
 
     Returns ``("unknown", 0)`` when nothing matches.
     """
+    if head.startswith(b"RIFF") and len(head) >= 12:
+        subtype = head[8:12]
+        if subtype == b"WEBP":
+            return "webp", 12
+        if subtype == b"WAVE":
+            return "wav", 12
+        if subtype == b"AVI ":
+            return "avi", 12
+        return "riff", 12
+
     for signature, name in MAGIC_SIGNATURES:
         if head.startswith(signature):
             return name, len(signature)
@@ -139,6 +153,10 @@ def check_magic(head: bytes, suffix: str) -> MagicResult:
         "bmp": "bmp",
         "webp": "webp",
         "ico": "ico",
+        "tif": "tiff",
+        "tiff": "tiff",
+        "wav": "wav",
+        "avi": "avi",
         "svg": "svg",
         "zip": "zip",
         "gz": "gzip",

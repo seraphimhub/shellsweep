@@ -43,6 +43,8 @@ ROUTES: dict[str, tuple[int, str, bytes]] = {
 }
 
 
+#: A real exposure that is not in the bundled catalogue, for baseline diffs.
+NEW_EXPOSURE_PATH = "/notes.env"
 FLAKY_PATH = "/flaky.php"
 FLAKY_LOCK = threading.Lock()
 #: One entry per request to FLAKY_PATH, so a test can count the retries.
@@ -56,6 +58,7 @@ BIG_ENV_BODY = "".join(f"APP_SETTING_{index}=value-{index}\n" for index in range
 ROUTES[BIG_PATH] = (200, "text/plain", BIG_ENV_BODY)
 # The answer once the flaky route stops returning 503.
 ROUTES[FLAKY_PATH] = (200, "text/plain", ENV_BODY.encode())
+ROUTES[NEW_EXPOSURE_PATH] = (200, "text/plain", ENV_BODY.encode())
 SAME_HOST_REDIRECT = "/redirect-same.php"
 OFFSITE_REDIRECT = "/redirect-offsite.php"
 
@@ -410,6 +413,98 @@ def test_cli_sarif_output(server: str, capsys) -> None:
     results = document["runs"][0]["results"]
     assert any(result["ruleId"] == "exposed.env" for result in results)
     assert any(result["level"] == "error" for result in results)
+
+
+def test_baseline_diff_suppresses_known_exposures(server: str, tmp_path, capsys) -> None:
+    baseline = tmp_path / "baseline.json"
+    assert main(["exposed", server, "--delay", "0", "--baseline", str(baseline)]) == EXIT_FINDINGS
+    capsys.readouterr()
+
+    code = main(["exposed", server, "--delay", "0", "--diff", str(baseline)])
+    out = capsys.readouterr().out
+    assert code == EXIT_CLEAN
+    assert "No exposed paths detected" in out
+    assert "known finding(s) suppressed" in out
+
+
+def test_baseline_diff_reports_a_new_path(server: str, tmp_path, capsys) -> None:
+    import json
+
+    baseline = tmp_path / "baseline.json"
+    main(["exposed", server, "--delay", "0", "--baseline", str(baseline)])
+    capsys.readouterr()
+
+    wordlist = tmp_path / "extra.txt"
+    wordlist.write_text("notes.env env\n", encoding="utf-8")
+    code = main(
+        [
+            "exposed",
+            server,
+            "--delay",
+            "0",
+            "--wordlist",
+            str(wordlist),
+            "--diff",
+            str(baseline),
+            "--json",
+        ]
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert code == EXIT_FINDINGS
+    assert payload["diff_applied"] is True
+    assert payload["suppressed"] >= 1
+    assert [item["path"] for item in payload["exposed"]] == ["notes.env"]
+
+
+def test_baseline_document_records_the_target(server: str, tmp_path) -> None:
+    import json
+
+    from shellsweep.exposed.baseline import load_baseline, write_baseline
+
+    baseline = tmp_path / "baseline.json"
+    report = check_paths(server, paths_file=write_catalogue(tmp_path, ".env", "env"), delay=0)
+    write_baseline(report, baseline)
+    document = json.loads(baseline.read_text(encoding="utf-8"))
+    assert document["target"] == report.target
+    loaded = load_baseline(baseline)
+    assert loaded.target == report.target
+    assert loaded.paths == {".env"}
+
+
+def test_a_worse_confidence_still_counts_as_new() -> None:
+    from shellsweep.exposed.baseline import Baseline, filter_new
+
+    results = [
+        CheckResult("http://x/.env", ".env", 200, "confirmed", "env"),
+        CheckResult("http://x/.git/", ".git/", 200, "likely", "listing"),
+        CheckResult("http://x/new.txt", "new.txt", 200, "possible", "maybe"),
+    ]
+    baseline = Baseline(target="http://x", entries={".env": "confirmed", ".git/": "possible"})
+    assert [result.path for result in filter_new(results, baseline)] == [".git/", "new.txt"]
+
+
+def test_malformed_baseline_exits_two(server: str, tmp_path, capsys) -> None:
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text('{"exposed": [{"confidence": "confirmed"}]}', encoding="utf-8")
+    code = main(["exposed", server, "--delay", "0", "--diff", str(baseline)])
+    assert code == EXIT_ERROR
+    assert "cannot read baseline" in capsys.readouterr().err
+
+
+def test_unreadable_baseline_exits_two(server: str, tmp_path, capsys) -> None:
+    code = main(["exposed", server, "--delay", "0", "--diff", str(tmp_path / "nope.json")])
+    assert code == EXIT_ERROR
+    assert "cannot read baseline" in capsys.readouterr().err
+
+
+def test_diff_warns_when_the_baseline_covers_another_target(server: str, tmp_path, capsys) -> None:
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(
+        '{"version": 1, "target": "https://other.example", "exposed": []}', encoding="utf-8"
+    )
+    code = main(["exposed", server, "--delay", "0", "--diff", str(baseline)])
+    assert code == EXIT_FINDINGS
+    assert "baseline covers https://other.example" in capsys.readouterr().err
 
 
 def test_cli_clean_result_exits_zero(server: str, tmp_path, capsys) -> None:

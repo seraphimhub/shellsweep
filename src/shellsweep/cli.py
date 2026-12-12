@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import __version__
+from .exposed import baseline as exposed_baseline
 from .exposed import check_paths as check_exposed
 from .hunt import cms, logs
 from .hunt.scanner import (
@@ -248,6 +249,20 @@ def _add_exposed_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         action="store_true",
         help="skip TLS certificate verification (lab and self-signed hosts only)",
     )
+    exposed.add_argument(
+        "--baseline",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="write the current exposures to FILE as a baseline",
+    )
+    exposed.add_argument(
+        "--diff",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="report only exposures that are new or worse than in a baseline",
+    )
     exposed.add_argument("--json", action="store_true", help="emit JSON instead of a table")
     exposed.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0")
     exposed.add_argument(
@@ -433,15 +448,45 @@ def run_exposed(args: argparse.Namespace) -> int:
         print(f"{PROG}: error: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
+    if args.baseline is not None:
+        try:
+            exposed_baseline.write_baseline(report, args.baseline)
+        except OSError as exc:
+            print(f"{PROG}: error: cannot write baseline: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        if not args.json and not args.sarif:
+            print(f"Baseline written to {args.baseline} ({len(report.results)} finding(s)).")
+
+    suppressed = 0
+    if args.diff is not None:
+        try:
+            baseline = exposed_baseline.load_baseline(args.diff)
+        except (OSError, ValueError) as exc:
+            print(f"{PROG}: error: cannot read baseline {args.diff}: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        fresh = exposed_baseline.filter_new(report.results, baseline)
+        suppressed = len(report.results) - len(fresh)
+        if baseline.target and baseline.target != report.target:
+            print(
+                f"{PROG}: warning: baseline covers {baseline.target}, not {report.target}",
+                file=sys.stderr,
+            )
+        report = exposed_baseline.replace_results(report, fresh)
+
     if args.sarif:
         print(sarif.dumps(sarif.build_exposed(report.results, report.target)))
     elif args.json:
-        print(json_report.dumps(json_report.envelope("exposed", report.as_dict())))
+        payload = report.as_dict()
+        payload["diff_applied"] = args.diff is not None
+        payload["suppressed"] = suppressed
+        print(json_report.dumps(json_report.envelope("exposed", payload)))
     else:
         painter = theme.Painter(theme.color_enabled())
         print(table.render_exposed(report.results, painter, verbose=args.verbose))
         print()
         print(table.render_exposed_summary(report, painter))
+        if args.diff is not None:
+            print(f"Diff: {suppressed} known finding(s) suppressed.")
 
     return (
         EXIT_FINDINGS

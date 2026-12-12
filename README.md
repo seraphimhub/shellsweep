@@ -172,6 +172,8 @@ seconds. A `404` or a `403` is an answer about the path, so it is never retried.
 | `--insecure` | Skip TLS certificate verification (lab and self-signed hosts only). |
 | `--json` | Emit the JSON document instead of the table. |
 | `--sarif` | Emit SARIF 2.1.0, with one rule per checked path. |
+| `--baseline FILE` | Write the current exposures to `FILE` as a baseline. |
+| `--diff FILE` | Report only exposures that are new or worse than in a baseline. |
 | `-v` | Show the matched evidence for every result. |
 | `--fail-on LEVEL` | Exit 1 only for results at `low`, `medium`, or `high` (default `low`). |
 
@@ -201,6 +203,23 @@ A line with no kind gets `auto`, which runs every validator against the
 response and keeps the strongest match. The kind names are the keys in
 `src/shellsweep/data/paths.yaml`, and `--paths FILE` accepts the same names.
 Paths already in the catalogue are not requested twice.
+
+#### Running the same check every day
+
+A scheduled check reports the same known exposures every night, so the alert
+stops being read. Record a baseline once, then ask for the difference:
+
+```bash
+shellsweep exposed https://example.com --baseline known.json
+shellsweep exposed https://example.com --diff known.json
+```
+
+A path in the baseline is suppressed while its confidence stays the same. A
+path that gets worse - `possible` becomes `confirmed` - is reported again. The
+closing line counts what was suppressed, the JSON carries `diff_applied` and
+`suppressed`, and the exit code follows the diff, so CI fails only on a new
+exposure. A baseline recorded for another target prints a warning and is still
+used as a list of known paths.
 
 ### Updating rules without upgrading the tool
 

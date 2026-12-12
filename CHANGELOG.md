@@ -4,6 +4,13 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- **`hunt --list-rules`.** Prints the id, weight, type, and description of
+  every rule that a run would load, and exits 0. It reads a `--rules`
+  directory when one is given, so a custom set can be diffed against the
+  bundled one without scanning a tree first.
+
 ### Fixed
 
 - **A payload appended past the first 8 KiB of a media file is found.** Only

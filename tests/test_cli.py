@@ -109,6 +109,36 @@ def test_invalid_rules_directory_exits_two(web_root: Path, capsys) -> None:
     assert "rules directory not found" in capsys.readouterr().err
 
 
+def test_list_rules_prints_the_bundled_set(capsys) -> None:
+    """Rule authors need the ids before they can diff a custom set."""
+    assert main(["hunt", "--list-rules"]) == EXIT_CLEAN
+    out = capsys.readouterr().out
+    assert "php.preg_replace_e" in out
+    assert "rule(s) loaded" in out
+
+
+def test_list_rules_reads_a_custom_directory(tmp_path, capsys) -> None:
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "custom.yaml").write_text(
+        "version: 1\nrules:\n"
+        "  - id: custom.example\n"
+        "    description: example rule\n"
+        "    weight: 12\n"
+        "    patterns: ['x']\n",
+        encoding="utf-8",
+    )
+    assert main(["hunt", "--list-rules", "--rules", str(rules_dir)]) == EXIT_CLEAN
+    out = capsys.readouterr().out
+    assert "custom.example" in out
+    assert "php.preg_replace_e" not in out
+
+
+def test_hunt_without_a_path_exits_two(capsys) -> None:
+    assert main(["hunt"]) == EXIT_ERROR
+    assert "needs a path" in capsys.readouterr().err
+
+
 def test_malformed_rule_file_exits_two(web_root: Path, tmp_path, capsys) -> None:
     """A rule file that is not valid YAML is a usage error, not a traceback."""
     rules_dir = tmp_path / "rules"

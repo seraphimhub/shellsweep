@@ -96,6 +96,7 @@ Useful flags:
 | --- | --- |
 | `--min-score N` | Only report files scoring at least N (default 25). |
 | `--rules DIR` | Load your own YAML/JSON rule set instead of the bundled one. |
+| `--list-rules` | Print the loaded rules (id, weight, type, description) and exit. |
 | `--ext LIST` | Scan only these extensions, e.g. `php,js`. |
 | `--exclude LIST` | Extra directory names to prune. |
 | `--max-size BYTES` | Skip files larger than this (default 2 MiB). |

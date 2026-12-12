@@ -58,7 +58,18 @@ def _add_hunt_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
         help="scan a local web root for web shells",
         description="Walk a directory tree and score every file for web shell indicators.",
     )
-    hunt.add_argument("path", type=Path, help="web root to scan")
+    hunt.add_argument(
+        "path",
+        type=Path,
+        nargs="?",
+        default=None,
+        help="web root to scan",
+    )
+    hunt.add_argument(
+        "--list-rules",
+        action="store_true",
+        help="print the loaded rules (id, weight, type, description) and exit",
+    )
     hunt.add_argument(
         "--min-score",
         type=int,
@@ -204,8 +215,33 @@ def _parse_list(value: str | None) -> frozenset[str] | None:
     return frozenset(item for item in items if item)
 
 
+def _list_rules(rules_dir: Path | None) -> int:
+    """Print the rules that a hunt run would load."""
+    try:
+        ruleset = RuleSet.from_directory(rules_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"{PROG}: error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    header = f"{'ID':<38} {'WEIGHT':>6}  {'TYPE':<7} DESCRIPTION"
+    print(header)
+    print("-" * len(header))
+    for rule in sorted(ruleset.rules, key=lambda item: item.id):
+        print(f"{rule.id:<38} {rule.weight:>6}  {rule.type:<7} {rule.description}")
+    print(f"\n{len(ruleset.rules)} rule(s) loaded.")
+    return EXIT_CLEAN
+
+
 def run_hunt(args: argparse.Namespace) -> int:
     """Execute the ``hunt`` subcommand and return an exit code."""
+    if args.list_rules:
+        return _list_rules(args.rules)
+    if args.path is None:
+        print(
+            f"{PROG}: error: hunt needs a path to scan (or --list-rules)",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
     if not args.path.exists():
         print(f"{PROG}: error: path does not exist: {args.path}", file=sys.stderr)
         return EXIT_ERROR

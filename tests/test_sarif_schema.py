@@ -95,6 +95,44 @@ def test_unreadable_findings_still_produce_a_valid_document(sarif_validator) -> 
     assert document["runs"][0]["results"][0]["ruleId"] == "shellsweep.unknown"
 
 
+def exposed_results():
+    from shellsweep.exposed.checker import CheckResult
+
+    return [
+        CheckResult(
+            "https://example.com/.env",
+            ".env",
+            200,
+            "confirmed",
+            "environment file with KEY=value entries",
+            "keys: APP_ENV",
+            content_type="text/plain",
+            length=64,
+        ),
+        CheckResult(
+            "https://example.com/.git/", ".git/", 200, "likely", "directory listing enabled"
+        ),
+    ]
+
+
+def test_exposed_document_validates_against_the_official_schema(sarif_validator) -> None:
+    document = sarif.build_exposed(exposed_results(), "https://example.com")
+    sarif_validator.validate(document)
+    levels = [result["level"] for result in document["runs"][0]["results"]]
+    assert levels == ["error", "warning"]
+    assert document["runs"][0]["results"][0]["ruleId"] == "exposed.env"
+
+
+def test_empty_exposed_document_is_also_valid(sarif_validator) -> None:
+    sarif_validator.validate(sarif.build_exposed([], "https://example.com"))
+
+
+def test_exposed_rule_id_is_stable_for_awkward_paths() -> None:
+    assert sarif.exposed_rule_id(".git/HEAD") == "exposed.git_head"
+    assert sarif.exposed_rule_id("pma/index.php") == "exposed.pma_index_php"
+    assert sarif.exposed_rule_id("/") == "exposed.root"
+
+
 def test_severity_map_covers_every_level() -> None:
     assert sarif.SEVERITY_MAP["high"] == "error"
     assert sarif.SEVERITY_MAP["medium"] == "warning"

@@ -171,12 +171,15 @@ seconds. A `404` or a `403` is an answer about the path, so it is never retried.
 | `--retries N` | Retry a failed connection or a `429`/`5xx` N times (default 1, `0` disables). |
 | `--insecure` | Skip TLS certificate verification (lab and self-signed hosts only). |
 | `--json` | Emit the JSON document instead of the table. |
+| `--sarif` | Emit SARIF 2.1.0, with one rule per checked path. |
 | `-v` | Show the matched evidence for every result. |
 | `--fail-on LEVEL` | Exit 1 only for results at `low`, `medium`, or `high` (default `low`). |
 
 A `confirmed` result counts as high, a `likely` result as medium, and a
 `possible` result as low, so `--fail-on high` makes CI fail only on confirmed
-exposures.
+exposures. `--sarif` writes the same results for a code-scanning dashboard
+(`confirmed` as `error`, `likely` as `warning`, `possible` as `note`), and
+`--json` is the format for a script.
 
 #### Checking your own paths
 

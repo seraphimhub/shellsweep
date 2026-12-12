@@ -249,6 +249,7 @@ def _add_exposed_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         help="skip TLS certificate verification (lab and self-signed hosts only)",
     )
     exposed.add_argument("--json", action="store_true", help="emit JSON instead of a table")
+    exposed.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0")
     exposed.add_argument(
         "-v",
         "--verbose",
@@ -432,7 +433,9 @@ def run_exposed(args: argparse.Namespace) -> int:
         print(f"{PROG}: error: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
-    if args.json:
+    if args.sarif:
+        print(sarif.dumps(sarif.build_exposed(report.results, report.target)))
+    elif args.json:
         print(json_report.dumps(json_report.envelope("exposed", report.as_dict())))
     else:
         painter = theme.Painter(theme.color_enabled())

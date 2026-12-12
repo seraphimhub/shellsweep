@@ -400,6 +400,18 @@ def test_cli_json_output(server: str, capsys) -> None:
     assert any(item["path"] == ".env" for item in payload["exposed"])
 
 
+def test_cli_sarif_output(server: str, capsys) -> None:
+    import json
+
+    code = main(["exposed", server, "--delay", "0", "--sarif"])
+    document = json.loads(capsys.readouterr().out)
+    assert code == EXIT_FINDINGS
+    assert document["version"] == "2.1.0"
+    results = document["runs"][0]["results"]
+    assert any(result["ruleId"] == "exposed.env" for result in results)
+    assert any(result["level"] == "error" for result in results)
+
+
 def test_cli_clean_result_exits_zero(server: str, tmp_path, capsys) -> None:
     catalogue = tmp_path / "paths.yaml"
     catalogue.write_text(

@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import urllib.parse
 from collections.abc import Sequence
 from typing import Any
@@ -28,6 +29,8 @@ SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 TOOL_URI = "https://github.com/seraphimhub/shellsweep"
 
 SEVERITY_MAP = {"high": "error", "medium": "warning", "low": "note"}
+#: A confidence label from the exposed checker, mapped to a SARIF level.
+CONFIDENCE_MAP = {"confirmed": "error", "likely": "warning", "possible": "note"}
 
 
 def _descriptor(rule_id: str, description: str) -> dict[str, Any]:
@@ -111,6 +114,67 @@ def build(findings: Sequence[Any], root: str = ".") -> dict[str, Any]:
     }
 
 
+def exposed_rule_id(path: str) -> str:
+    """Turn a checked path into a stable SARIF rule id.
+
+    ``.git/HEAD`` becomes ``exposed.git_head``, so a dashboard can group
+    results by what was exposed instead of lumping every URL together.
+    """
+    slug = re.sub(r"[^a-z0-9]+", "_", path.lower()).strip("_")
+    return f"exposed.{slug or 'root'}"
+
+
+def build_exposed(results: Sequence[Any], target: str) -> dict[str, Any]:
+    """Build a SARIF log document from exposed-path results.
+
+    The checked URL is the artefact, so it is the location: there is no local
+    file to point at, and a dashboard can link straight to the response.
+    """
+    descriptors: dict[str, dict[str, Any]] = {}
+    sarif_results: list[dict[str, Any]] = []
+
+    for item in results:
+        rule_id = exposed_rule_id(item.path)
+        descriptors.setdefault(rule_id, _descriptor(rule_id, sanitize_text(item.reason)))
+        message = f"{item.url} - {sanitize_text(item.reason)}"
+        if item.evidence:
+            message += f"; evidence: {sanitize_text(item.evidence)}"
+        sarif_results.append(
+            {
+                "ruleId": rule_id,
+                "level": CONFIDENCE_MAP.get(item.confidence, "note"),
+                "message": {"text": message},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": item.url}}}],
+                "properties": {
+                    "path": item.path,
+                    "confidence": item.confidence,
+                    "status": item.status,
+                    "contentType": item.content_type,
+                    "length": item.length,
+                },
+            }
+        )
+
+    return {
+        "$schema": SARIF_SCHEMA,
+        "version": SARIF_VERSION,
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "shellsweep",
+                        "version": __version__,
+                        "informationUri": TOOL_URI,
+                        "rules": list(descriptors.values()),
+                    }
+                },
+                "originalUriBaseIds": {"ROOT": {"uri": target}},
+                "results": sarif_results,
+            }
+        ],
+    }
+
+
 def _relative_uri(path: str) -> str:
     """Encode a scan-relative path as a URI reference.
 
@@ -145,4 +209,12 @@ def dumps(document: dict[str, Any]) -> str:
     return json.dumps(document, indent=2, sort_keys=False)
 
 
-__all__ = ["SARIF_SCHEMA", "SARIF_VERSION", "build", "dumps"]
+__all__ = [
+    "CONFIDENCE_MAP",
+    "SARIF_SCHEMA",
+    "SARIF_VERSION",
+    "build",
+    "build_exposed",
+    "dumps",
+    "exposed_rule_id",
+]

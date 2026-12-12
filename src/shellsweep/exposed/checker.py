@@ -276,6 +276,52 @@ def _check_one(
     )
 
 
+#: Paths that all describe the same exposure: a readable Git directory.
+_GIT_PATHS = frozenset({".git", ".git/", ".git/head"})
+_CONFIDENCE_ORDER = {validators.CONFIRMED: 3, validators.LIKELY: 2, validators.POSSIBLE: 1}
+
+
+def collapse_git_findings(results: list[CheckResult]) -> list[CheckResult]:
+    """Merge ``.git/HEAD`` and ``.git/`` into one repository finding.
+
+    Reporting both says the same thing twice and makes the table look noisier
+    than the site is. The merged result keeps the strongest confidence, uses
+    the directory listing when it was readable, and mentions the HEAD file as
+    supporting evidence.
+    """
+    merged: list[CheckResult] = []
+    git_results: list[CheckResult] = []
+    for result in results:
+        if result.path.lower() in _GIT_PATHS:
+            git_results.append(result)
+        else:
+            merged.append(result)
+
+    if not git_results:
+        return results
+
+    best = max(git_results, key=lambda item: _CONFIDENCE_ORDER.get(item.confidence, 0))
+    paths = sorted({item.path for item in git_results})
+    evidence = next((item.evidence for item in git_results if item.evidence), "")
+    url = best.url
+    if url.lower().endswith("/head"):
+        url = url[: -len("/head")]
+    url = url.rstrip("/") + "/"
+    merged.append(
+        CheckResult(
+            url=url,
+            path=".git/",
+            status=best.status,
+            confidence=best.confidence,
+            reason="Git repository exposed (" + ", ".join(f"/{path}" for path in paths) + ")",
+            evidence=evidence,
+            content_type=best.content_type,
+            length=best.length,
+        )
+    )
+    return merged
+
+
 def check_paths(
     target: str,
     *,
@@ -359,7 +405,12 @@ def check_paths(
             if result is not None:
                 report.results.append(result)
 
+    report.results = collapse_git_findings(report.results)
     order = {spec.path: index for index, spec in enumerate(specs)}
+    order[".git/"] = min(
+        (index for index, spec in enumerate(specs) if spec.path.lower() in _GIT_PATHS),
+        default=0,
+    )
     report.results.sort(key=lambda result: (order.get(result.path, 0), result.path))
     report.duration = time.time() - started
     return report
@@ -372,6 +423,7 @@ __all__ = [
     "RateLimiter",
     "USER_AGENT",
     "check_paths",
+    "collapse_git_findings",
     "load_catalogue",
     "normalise_target",
 ]

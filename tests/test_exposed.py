@@ -10,7 +10,11 @@ import pytest
 
 from shellsweep.cli import EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS, main
 from shellsweep.exposed import check_paths, load_catalogue
-from shellsweep.exposed.checker import normalise_target
+from shellsweep.exposed.checker import (
+    CheckResult,
+    collapse_git_findings,
+    normalise_target,
+)
 from shellsweep.exposed.soft404 import SoftNotFound
 from shellsweep.exposed.validators import Response, validate_env
 
@@ -159,8 +163,27 @@ def test_env_validator_rejects_html() -> None:
 def test_exposed_paths_are_detected(server: str) -> None:
     report = check_paths(server, concurrency=2, delay=0)
     found = {result.path for result in report.results}
-    assert {".env", ".git/HEAD", ".git/config", ".htpasswd", "backup.zip", "error_log"} <= found
+    assert {".env", ".git/", ".git/config", ".htpasswd", "backup.zip", "error_log"} <= found
+    git_results = [result for result in report.results if result.path == ".git/"]
+    assert len(git_results) == 1
+    assert "Git repository exposed" in git_results[0].reason
+    assert ".git/HEAD" in git_results[0].reason
     assert report.checked == len(load_catalogue())
+
+
+def test_git_findings_collapse_into_one_repository_result() -> None:
+    results = [
+        CheckResult("http://x/.git/HEAD", ".git/HEAD", 200, "confirmed", "Git HEAD reference"),
+        CheckResult("http://x/.git/", ".git/", 200, "likely", "Directory listing"),
+        CheckResult("http://x/.env", ".env", 200, "confirmed", ".env file"),
+    ]
+    merged = collapse_git_findings(results)
+    assert [result.path for result in merged] == [".env", ".git/"]
+    git = merged[1]
+    assert git.status == 200
+    assert git.confidence == "confirmed"
+    assert "Git repository exposed" in git.reason
+    assert git.url == "http://x/.git/"
 
 
 def test_soft_404_pages_are_not_reported(server: str) -> None:

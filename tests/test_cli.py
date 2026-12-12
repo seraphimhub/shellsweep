@@ -45,6 +45,18 @@ def test_scan_with_findings_exits_one(web_root: Path, capsys) -> None:
     assert "HIGH" in capsys.readouterr().out
 
 
+def test_fail_on_medium_ignores_a_low_only_run(make_tree, capsys) -> None:
+    # A bare command call with no request data is a low signal.
+    root = make_tree({"pages/probe.php": "<?php system($cmd);\n"})
+    assert main(["hunt", str(root), "--min-score", "1", "--fail-on", "medium"]) == EXIT_CLEAN
+    capsys.readouterr()
+    assert main(["hunt", str(root), "--min-score", "1", "--fail-on", "low"]) == EXIT_FINDINGS
+
+
+def test_fail_on_high_still_catches_a_high_finding(web_root: Path, capsys) -> None:
+    assert main(["hunt", str(web_root), "--fail-on", "high"]) == EXIT_FINDINGS
+
+
 def test_missing_path_exits_two(tmp_path, capsys) -> None:
     assert main(["hunt", str(tmp_path / "nope")]) == EXIT_ERROR
     assert "does not exist" in capsys.readouterr().err

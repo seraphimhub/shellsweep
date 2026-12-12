@@ -2,8 +2,8 @@
 
 Exit codes are meaningful so the tool can run unattended:
 
-* ``0`` - clean, nothing found
-* ``1`` - findings above the reporting threshold
+* ``0`` - clean, nothing at or above the ``--fail-on`` level
+* ``1`` - at least one finding at or above ``--fail-on`` (default ``low``)
 * ``2`` - usage or runtime error
 """
 
@@ -32,6 +32,29 @@ EXIT_FINDINGS = 1
 EXIT_ERROR = 2
 
 PROG = "shellsweep"
+
+#: Severity order used by ``--fail-on``. A finding fails the run when its level
+#: is at or above the chosen one.
+LEVEL_RANK = {"low": 1, "medium": 2, "high": 3}
+CONFIDENCE_LEVEL = {"confirmed": "high", "likely": "medium", "possible": "low"}
+
+
+def _fail_on_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--fail-on",
+        choices=("low", "medium", "high"),
+        default="low",
+        help=(
+            "return exit code 1 only for findings at or above this level "
+            "(default: low, so any finding fails)"
+        ),
+    )
+
+
+def exits_nonzero(levels: Sequence[str], fail_on: str) -> bool:
+    """Return True when any level is at or above ``fail_on``."""
+    floor = LEVEL_RANK.get(fail_on, 1)
+    return any(LEVEL_RANK.get(level, 1) >= floor for level in levels)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -153,6 +176,7 @@ def _add_hunt_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
         metavar="FILE",
         help="compare against a baseline and report only new or worsened findings",
     )
+    _fail_on_argument(hunt)
 
 
 def _add_exposed_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -205,6 +229,7 @@ def _add_exposed_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         action="store_true",
         help="show the matched evidence for every result",
     )
+    _fail_on_argument(exposed)
 
 
 def _parse_list(value: str | None) -> frozenset[str] | None:
@@ -349,7 +374,11 @@ def run_hunt(args: argparse.Namespace) -> int:
             hits = sum(record.count for record in access.values())
             print(f"Access log: {hits} request(s) matched flagged file(s).")
 
-    return EXIT_FINDINGS if findings else EXIT_CLEAN
+    return (
+        EXIT_FINDINGS
+        if exits_nonzero([finding.level for finding in findings], args.fail_on)
+        else EXIT_CLEAN
+    )
 
 
 def run_exposed(args: argparse.Namespace) -> int:
@@ -382,7 +411,14 @@ def run_exposed(args: argparse.Namespace) -> int:
         print()
         print(table.render_exposed_summary(report, painter))
 
-    return EXIT_FINDINGS if report.results else EXIT_CLEAN
+    return (
+        EXIT_FINDINGS
+        if exits_nonzero(
+            [CONFIDENCE_LEVEL.get(result.confidence, "low") for result in report.results],
+            args.fail_on,
+        )
+        else EXIT_CLEAN
+    )
 
 
 def _coerce_excludes(value: str | None) -> frozenset[str] | None:

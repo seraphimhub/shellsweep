@@ -246,6 +246,10 @@ def test_cli_reports_exposed_paths(server: str, capsys) -> None:
     assert "only scan domains you own" in captured.err
 
 
+def test_cli_fail_on_high_counts_a_confirmed_finding(server: str, capsys) -> None:
+    assert main(["exposed", server, "--delay", "0", "--fail-on", "high"]) == EXIT_FINDINGS
+
+
 def test_cli_json_output(server: str, capsys) -> None:
     import json
 

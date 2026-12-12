@@ -41,8 +41,25 @@ UNTRUSTED_DIRS = (
 )
 
 #: Extensions that are expected to be code, so their presence alone is neutral.
+#: JSP and ASP/ASPX are here too: they execute on their server the way PHP does,
+#: so one dropped in an upload directory is the same finding.
 CODE_EXTENSIONS = frozenset(
-    {"php", "php3", "php4", "php5", "php7", "php8", "phtml", "phar", "pht", "inc"}
+    {
+        "php",
+        "php3",
+        "php4",
+        "php5",
+        "php7",
+        "php8",
+        "phtml",
+        "phar",
+        "pht",
+        "inc",
+        "jsp",
+        "jspx",
+        "asp",
+        "aspx",
+    }
 )
 
 #: Suffixes appended to a code file to hide it from casual browsing, or to keep

@@ -311,3 +311,66 @@ def test_php_tag_in_a_doc_comment_is_not_a_hidden_payload(ruleset: RuleSet) -> N
 
     payload = 'GIF89a<?php eval(base64_decode($_POST["x"])); ?>'
     assert _matches(ruleset, "shell.php_in_static_file", payload, suffix="txt")
+
+
+def test_jsp_shell_primitives_are_detected(ruleset: RuleSet) -> None:
+    runtime = 'Runtime.getRuntime().exec(request.getParameter("cmd"));'
+    assert _matches(ruleset, "jsp.runtime_exec", runtime, suffix="jsp")
+    assert _matches(ruleset, "jsp.request_to_exec", runtime, suffix="jsp")
+
+    engine = 'new ScriptEngineManager().getEngineByName("js").eval(cmd);'
+    assert _matches(ruleset, "jsp.script_engine", engine, suffix="jsp")
+
+    reflect = "Class.forName(name).newInstance();"
+    assert _matches(ruleset, "jsp.reflection", reflect, suffix="jsp")
+
+
+def test_jsp_request_read_is_only_a_hint(ruleset: RuleSet) -> None:
+    """Reading a parameter is ordinary; the process call has to join it."""
+    rule = next(rule for rule in ruleset.rules if rule.id == "jsp.request_input")
+    assert rule.weight < 25
+
+
+def test_aspx_shell_primitives_are_detected(ruleset: RuleSet) -> None:
+    process = 'System.Diagnostics.Process.Start("cmd.exe", "/c " + Request["cmd"]);'
+    assert _matches(ruleset, "asp.process_start", process, suffix="aspx")
+    assert _matches(ruleset, "asp.request_to_process", process, suffix="aspx")
+
+    wscript = 'Set s = Server.CreateObject("WScript.Shell")'
+    assert _matches(ruleset, "asp.wscript_shell", wscript, suffix="asp")
+
+    chopper = '<%@ Page Language="JScript"%><%eval(Request.Item["z"],"unsafe");%>'
+    assert _matches(ruleset, "asp.dynamic_eval", chopper, suffix="aspx")
+
+
+def test_cgi_shell_primitives_are_detected(ruleset: RuleSet) -> None:
+    param = 'system($q->param("cmd"));'
+    assert _matches(ruleset, "cgi.request_to_command", param, suffix="cgi")
+
+    assigned = "my $cmd = $q->param('cmd'); system($cmd);"
+    assert _matches(ruleset, "cgi.request_to_command", assigned, suffix="pl")
+
+    piped = 'open(my $fh, "|/bin/sh");'
+    assert _matches(ruleset, "cgi.piped_open", piped, suffix="cgi")
+
+    backtick = "my $out = `$ENV{HTTP_CMD}`;"
+    assert _matches(ruleset, "cgi.backtick_from_input", backtick, suffix="pl")
+
+
+def test_renamed_server_page_is_detected(ruleset: RuleSet) -> None:
+    renamed = (
+        '<% if (request.getParameter("cmd") != null) {'
+        ' Runtime.getRuntime().exec(request.getParameter("cmd")); } %>'
+    )
+    assert _matches(ruleset, "shell.server_code_in_static_file", renamed, suffix="txt")
+
+
+def test_php_rules_stay_on_php_files(ruleset: RuleSet) -> None:
+    """A JSP page holding PHP-looking text is not a PHP finding.
+
+    ``match_regex`` evaluates one rule against a string; the file type filter is
+    applied by ``applicable`` before a rule is ever reached.
+    """
+    applicable = {rule.id for rule in ruleset.applicable("jsp")}
+    assert "php.eval" not in applicable
+    assert "jsp.runtime_exec" in applicable

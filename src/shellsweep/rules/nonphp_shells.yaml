@@ -1,0 +1,184 @@
+# Shells written for the other server runtimes.
+#
+# The PHP rules key off superglobals and PHP function names, so a JSP or ASPX
+# shell passes them untouched. These rules cover the equivalent primitives:
+# Java's Runtime/ProcessBuilder, .NET's Process.Start and classic ASP's
+# WScript.Shell, and a CGI script that hands a request parameter to the shell.
+#
+# Weights stay low for a primitive on its own. Reading a request parameter is
+# ordinary, and a Java webapp may legitimately build a process; the request
+# reaching the process in the same expression is the signal that matters, and
+# that pair carries the high weight.
+version: 1
+rules:
+  # -- JSP --------------------------------------------------------------
+
+  - id: jsp.runtime_exec
+    description: Java runtime starts an external process
+    type: regex
+    weight: 22
+    flags: i
+    file_types: [jsp, jspx]
+    patterns:
+      - 'Runtime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s*exec\s*\('
+      - '\bRuntime\s*\.\s*exec\s*\('
+      - '\bProcessBuilder\s*\('
+    tags: [jsp, rce]
+
+  - id: jsp.request_input
+    description: JSP reads a request parameter, header, or cookie
+    type: regex
+    weight: 6
+    flags: i
+    file_types: [jsp, jspx]
+    patterns:
+      - 'request\s*\.\s*getParameter\s*\('
+      - 'request\s*\.\s*getHeader\s*\('
+      - 'request\s*\.\s*getCookies\s*\('
+    tags: [jsp, input]
+
+  - id: jsp.request_to_exec
+    description: request parameter handed to the Java runtime
+    type: regex
+    weight: 42
+    flags: i
+    file_types: [jsp, jspx]
+    patterns:
+      - 'getParameter\s*\([^)\n]{0,80}\)[^\n]{0,160}(?:Runtime\s*\.\s*getRuntime|ProcessBuilder)'
+      - '(?:Runtime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s*exec|ProcessBuilder)\s*\([^\n]{0,160}getParameter'
+    tags: [jsp, rce, taint]
+
+  - id: jsp.script_engine
+    description: JSP evaluates a script through the Java script engine
+    type: regex
+    weight: 28
+    flags: i
+    file_types: [jsp, jspx]
+    patterns:
+      - 'new\s+ScriptEngineManager\s*\('
+      - 'getEngineByName\s*\(\s*["''](?:js|javascript|nashorn|rhino)["'']'
+    tags: [jsp, rce]
+
+  - id: jsp.reflection
+    description: class loaded by name and instantiated at runtime
+    type: regex
+    weight: 20
+    file_types: [jsp, jspx]
+    patterns:
+      - 'Class\s*\.\s*forName\s*\([^)\n]{0,80}\)\s*\.\s*newInstance\s*\('
+    tags: [jsp, obfuscation]
+
+  # -- ASP and ASPX -----------------------------------------------------
+
+  - id: asp.request_input
+    description: ASP reads a request collection or item
+    type: regex
+    weight: 6
+    flags: i
+    file_types: [asp, aspx]
+    patterns:
+      - 'Request\s*(?:\.\s*(?:Form|QueryString|Item|Params|Cookies)\s*\[|\[\s*["'']|\s*\(\s*["''])'
+    tags: [asp, input]
+
+  - id: asp.wscript_shell
+    description: classic ASP creates a shell object
+    type: regex
+    weight: 38
+    flags: i
+    file_types: [asp, aspx]
+    patterns:
+      - 'CreateObject\s*\(\s*["'']WScript\.Shell["'']'
+    tags: [asp, rce]
+
+  - id: asp.process_start
+    description: .NET code starts an external process
+    type: regex
+    weight: 22
+    flags: i
+    file_types: [asp, aspx]
+    patterns:
+      - 'System\s*\.\s*Diagnostics\s*\.\s*Process'
+      - '\bProcess\s*\.\s*Start\s*\('
+      - 'ProcessStartInfo\s*\('
+    tags: [asp, rce]
+
+  - id: asp.request_to_process
+    description: request value handed to a started process
+    type: regex
+    weight: 42
+    flags: i
+    file_types: [asp, aspx]
+    patterns:
+      - 'Request[^\n;]{0,80}[^\n]{0,120}Process\s*\.\s*Start'
+      - 'Process\s*\.\s*Start[^\n]{0,160}Request'
+    tags: [asp, rce, taint]
+
+  # The China Chopper one-liner is a page directive plus eval of the request:
+  # <%@ Page Language="JScript"%><%eval(Request.Item["z"],"unsafe");%>
+  - id: asp.dynamic_eval
+    description: request value evaluated as code
+    type: regex
+    weight: 38
+    flags: i
+    file_types: [asp, aspx]
+    patterns:
+      - '\b(?:eval|execute|executeglobal)\s*\(?\s*Request\b'
+      - 'Language\s*=\s*["'']?JScript[^%]{0,200}\beval\s*\('
+    tags: [asp, rce]
+
+  - id: shell.jsp_aspx_markers
+    description: known JSP or ASPX shell panel identifiers
+    type: regex
+    weight: 24
+    flags: i
+    file_types: [jsp, jspx, asp, aspx]
+    patterns:
+      - '\b(?:jspspy|aspxspy|behinder|godzilla|antsword|cknife|caidao)\b'
+    tags: [jsp, asp, signature]
+
+  # -- CGI --------------------------------------------------------------
+
+  - id: cgi.request_to_command
+    description: CGI request data reaches a shell command
+    type: regex
+    weight: 40
+    flags: i
+    file_types: [cgi, pl, sh]
+    patterns:
+      - '\b(?:system|exec|qx)\s*\(?\s*[^)\n]{0,60}\b(?:param|QUERY_STRING|ENV)\b'
+      - '\b(?:param|QUERY_STRING|ENV)\b[^\n]{0,80}\b(?:system|exec|qx|eval|sh|bash)\b'
+    tags: [cgi, rce, taint]
+
+  - id: cgi.piped_open
+    description: file opened as a pipe to a command
+    type: regex
+    weight: 30
+    file_types: [cgi, pl, sh]
+    patterns:
+      - 'open\s*\(\s*[^)\n]{0,80}["'']\s*\|\s*'
+    tags: [cgi, rce]
+
+  - id: cgi.backtick_from_input
+    description: command substitution fed by request data
+    type: regex
+    weight: 30
+    flags: i
+    file_types: [cgi, pl, sh]
+    patterns:
+      - '=\s*`[^`\n]{0,200}(?:\$ENV|\$q->param|\$cgi->param|QUERY_STRING)'
+    tags: [cgi, rce]
+
+  # -- Renamed server pages ---------------------------------------------
+
+  # A JSP or ASPX file renamed to .txt passes the extension check the same way
+  # a PHP shell renamed to .jpg does. The tag alone is not enough: the file has
+  # to show a request read or a process call near it.
+  - id: shell.server_code_in_static_file
+    description: JSP or ASP code handling a request inside a static file
+    type: regex
+    weight: 34
+    flags: i
+    file_types: [txt, html, htm, js, css, xml, svg]
+    patterns:
+      - '<%[^%]{0,400}(?:Runtime\s*\.|Process\s*\.\s*Start|getParameter|CreateObject|Request\s*\.)'
+    tags: [hidden-code]

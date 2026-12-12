@@ -401,6 +401,15 @@ def test_riff_subtype_decides_the_media_format() -> None:
         assert not result.mismatch
 
 
+def test_jsp_page_in_uploads_is_flagged(make_tree, ruleset: RuleSet) -> None:
+    """A JSP shell executes on its server the way a PHP one does."""
+    root = make_tree(
+        {"uploads/2024/shell.jsp": ('Runtime.getRuntime().exec(request.getParameter("cmd"));\n')}
+    )
+    result = scan(root, ruleset=ruleset, min_score=DEFAULT_THRESHOLD)
+    assert [finding.path for finding in result.findings] == ["uploads/2024/shell.jsp"]
+
+
 def test_diff_reports_only_new_or_worse() -> None:
     baseline = [
         Finding("known.php", 70, LEVEL_HIGH),

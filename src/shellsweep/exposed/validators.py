@@ -147,6 +147,129 @@ def validate_php_config(response: Response) -> Validation | None:
     return Validation(CONFIRMED, "PHP configuration backup", "markers: " + ", ".join(found[:4]))
 
 
+# --- secrets --------------------------------------------------------------
+
+_PRIVATE_KEY = re.compile(
+    r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----"
+)
+
+
+def validate_private_key(response: Response) -> Validation | None:
+    """A private key is a PEM header plus base64 lines.
+
+    Only the header is reprinted: the key material is the secret, and an
+    operator does not need it echoed back to believe the report.
+    """
+    if not response.ok:
+        return None
+    match = _PRIVATE_KEY.search(response.body[:8192])
+    if not match:
+        return None
+    return Validation(CONFIRMED, "private key exposed", match.group(0))
+
+
+_AWS_KEY_ID = re.compile(r"aws_access_key_id\s*=\s*([A-Za-z0-9]{16,32})", re.IGNORECASE)
+_AWS_SECRET_KEY = re.compile(r"aws_secret_access_key\s*=\s*\S", re.IGNORECASE)
+
+
+def _mask(value: str, keep: int = 4) -> str:
+    """Keep a short prefix so a key can be identified without being reused."""
+    if len(value) <= keep:
+        return "*" * len(value)
+    return value[:keep] + "*" * (len(value) - keep)
+
+
+def validate_aws_credentials(response: Response) -> Validation | None:
+    """A shared-credentials file pairs a key id with a secret key."""
+    if not response.ok or _looks_like_html(response):
+        return None
+    key = _AWS_KEY_ID.search(response.body)
+    if not key or not _AWS_SECRET_KEY.search(response.body):
+        return None
+    return Validation(
+        CONFIRMED,
+        "AWS credentials file",
+        f"aws_access_key_id {_mask(key.group(1))}",
+    )
+
+
+_NPM_TOKEN = re.compile(r"^\s*//\S+/:_authToken\s*=\s*\S+", re.MULTILINE)
+_COMPOSER_AUTH = re.compile(r'"http-basic"\s*:', re.IGNORECASE)
+
+
+def validate_package_auth(response: Response) -> Validation | None:
+    """npm and Composer both keep registry credentials in a dotfile.
+
+    The token itself is never reprinted; the entry shape is enough proof.
+    """
+    if not response.ok:
+        return None
+    if _NPM_TOKEN.search(response.body):
+        return Validation(CONFIRMED, "package registry token", "npm _authToken entry")
+    if _COMPOSER_AUTH.search(response.body):
+        return Validation(
+            CONFIRMED,
+            "package registry credentials",
+            'composer "http-basic" entry',
+        )
+    return None
+
+
+_DOCKER_AUTHS = re.compile(r'"auths"\s*:\s*\{', re.IGNORECASE)
+_DOCKER_AUTH_FIELD = re.compile(r'"auth"\s*:\s*"')
+_DOCKER_REGISTRY = re.compile(r'"(https?://[^"]+)"\s*:\s*\{', re.IGNORECASE)
+
+
+def validate_docker_config(response: Response) -> Validation | None:
+    """A Docker config stores base64 registry credentials under ``auths``."""
+    if not response.ok:
+        return None
+    if not _DOCKER_AUTHS.search(response.body) or not _DOCKER_AUTH_FIELD.search(response.body):
+        return None
+    registries = _DOCKER_REGISTRY.findall(response.body)
+    shown = ", ".join(registries[:3]) or "registry credentials present"
+    return Validation(CONFIRMED, "Docker registry credentials", shown)
+
+
+_HISTORY_COMMANDS = (
+    "sudo ",
+    "ssh ",
+    "scp ",
+    "mysqldump ",
+    "mysql -u",
+    "psql ",
+    "git clone ",
+    "git push ",
+    "docker run ",
+    "systemctl ",
+    "chmod ",
+    "curl -",
+    "wget ",
+)
+
+
+def validate_shell_history(response: Response) -> Validation | None:
+    """A history file is a run of command lines, one per line.
+
+    Three recognised commands are required: a single line is a log entry, a
+    note, or a test fixture, not a history file.
+    """
+    if not response.ok or _looks_like_html(response):
+        return None
+    hits = [
+        line.strip()
+        for line in response.body.splitlines()
+        if line.strip().startswith(_HISTORY_COMMANDS)
+    ]
+    if len(hits) < 3:
+        return None
+    return Validation(
+        LIKELY,
+        "shell history exposed",
+        f"{len(hits)} command line(s), e.g. {_trim(hits[0], 80)}",
+    )
+
+
 # --- version control ------------------------------------------------------
 
 
@@ -171,6 +294,24 @@ def validate_git_config(response: Response) -> Validation | None:
         return None
     remote = _line(text, r"url\s*=\s*\S+")
     return Validation(CONFIRMED, "Git repository config", _trim(remote or "[core]"))
+
+
+_RELOG_LINE = re.compile(
+    r"^[0-9a-f]{40} [0-9a-f]{40} .+ <[^>]+> \d{9,} [+-]\d{4}\t",
+    re.MULTILINE,
+)
+
+
+def validate_git_log(response: Response) -> Validation | None:
+    """``.git/logs/HEAD`` is a reflog: moves, identities, times, messages."""
+    if not response.ok or _looks_like_html(response):
+        return None
+    match = _RELOG_LINE.search(response.body)
+    if not match:
+        return None
+    # Drop the author address; the fact that a reflog is readable is the finding.
+    line = re.sub(r"<[^>]+>", "<author>", match.group(0))
+    return Validation(CONFIRMED, "Git reflog exposed", _trim(line))
 
 
 def validate_svn_entries(response: Response) -> Validation | None:
@@ -299,6 +440,34 @@ _LOG_PATTERNS = (
 )
 
 
+def validate_actuator(response: Response) -> Validation | None:
+    """Spring Boot Actuator answers configuration endpoints with JSON."""
+    if not response.ok:
+        return None
+    if "json" not in response.content_type.lower():
+        return None
+    markers = ("activeProfiles", "propertySources", "applicationConfig", "beanFactory")
+    found = [marker for marker in markers if marker in response.body]
+    if not found:
+        return None
+    return Validation(
+        CONFIRMED,
+        "Spring Actuator endpoint exposed",
+        ", ".join(found[:3]),
+    )
+
+
+def validate_metrics(response: Response) -> Validation | None:
+    """A Prometheus exposition describes several metrics with HELP and TYPE."""
+    if not response.ok or _looks_like_html(response):
+        return None
+    helps = response.body.count("# HELP ")
+    types = response.body.count("# TYPE ")
+    if helps < 3 or types < 3:
+        return None
+    return Validation(CONFIRMED, "metrics endpoint exposed", f"{helps} metric(s) described")
+
+
 def validate_php_log(response: Response) -> Validation | None:
     """A PHP or framework log contains dated error entries."""
     if not response.ok or _looks_like_html(response):
@@ -331,12 +500,15 @@ def validate_listing(response: Response) -> Validation | None:
 
 
 VALIDATORS: dict[str, Callable[[Response], Validation | None]] = {
+    "actuator": validate_actuator,
+    "aws_credentials": validate_aws_credentials,
     "env": validate_env,
     "htpasswd": validate_htpasswd,
     "wp_config": validate_wp_config,
     "php_config": validate_php_config,
     "git_head": validate_git_head,
     "git_config": validate_git_config,
+    "git_log": validate_git_log,
     "svn_entries": validate_svn_entries,
     "ds_store": validate_ds_store,
     "zip": validate_zip,
@@ -346,6 +518,11 @@ VALIDATORS: dict[str, Callable[[Response], Validation | None]] = {
     "server_status": validate_server_status,
     "adminer": validate_adminer,
     "phpmyadmin": validate_phpmyadmin,
+    "metrics": validate_metrics,
+    "docker_config": validate_docker_config,
+    "package_auth": validate_package_auth,
+    "private_key": validate_private_key,
+    "shell_history": validate_shell_history,
     "php_log": validate_php_log,
     "listing": validate_listing,
 }

@@ -24,18 +24,56 @@ paths:
   - path: .env.backup
     kind: env
     description: environment file backup
+  - path: .env.staging
+    kind: env
+    description: staging environment file
+  - path: .env.dev
+    kind: env
+    description: development environment file
   - path: config.php.bak
     kind: php_config
     description: PHP configuration backup
+  - path: config/database.php.bak
+    kind: php_config
+    description: framework database configuration backup
   - path: wp-config.php.bak
     kind: wp_config
     description: WordPress configuration backup
   - path: wp-config.php~
     kind: wp_config
     description: WordPress configuration editor backup
+  - path: wp-config.php.old
+    kind: wp_config
+    description: WordPress configuration backup
   - path: .htpasswd
     kind: htpasswd
     description: HTTP basic auth password file
+
+  # --- keys and cloud credentials ------------------------------------------
+  - path: id_rsa
+    kind: private_key
+    description: SSH private key
+  - path: .ssh/id_rsa
+    kind: private_key
+    description: SSH private key
+  - path: server.key
+    kind: private_key
+    description: TLS private key
+  - path: .aws/credentials
+    kind: aws_credentials
+    description: AWS access keys
+  - path: .npmrc
+    kind: package_auth
+    description: npm registry token
+  - path: auth.json
+    kind: package_auth
+    description: Composer registry credentials
+  - path: .docker/config.json
+    kind: docker_config
+    description: Docker registry credentials
+  - path: .bash_history
+    kind: shell_history
+    description: shell command history
 
   # --- version control -----------------------------------------------------
   - path: .git/HEAD
@@ -44,6 +82,9 @@ paths:
   - path: .git/config
     kind: git_config
     description: Git remotes and credentials config
+  - path: .git/logs/HEAD
+    kind: git_log
+    description: Git reflog with author identities
   - path: .svn/entries
     kind: svn_entries
     description: Subversion metadata
@@ -99,6 +140,20 @@ paths:
   - path: pma/index.php
     kind: phpmyadmin
     description: phpMyAdmin login page
+
+  # --- application frameworks ----------------------------------------------
+  - path: actuator/env
+    kind: actuator
+    description: Spring Boot environment properties
+  - path: actuator/configprops
+    kind: actuator
+    description: Spring Boot configuration properties
+  - path: actuator/prometheus
+    kind: metrics
+    description: Prometheus metrics
+  - path: metrics
+    kind: metrics
+    description: Prometheus metrics
 
   # --- logs ----------------------------------------------------------------
   - path: error_log

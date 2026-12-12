@@ -20,18 +20,26 @@ from shellsweep.exposed.validators import (
     Response,
     Validation,
     _trim,
+    validate_actuator,
     validate_adminer,
+    validate_aws_credentials,
+    validate_docker_config,
     validate_ds_store,
     validate_env,
     validate_git_config,
     validate_git_head,
+    validate_git_log,
     validate_htpasswd,
     validate_listing,
+    validate_metrics,
+    validate_package_auth,
     validate_php_config,
     validate_php_log,
     validate_phpinfo,
     validate_phpmyadmin,
+    validate_private_key,
     validate_server_status,
+    validate_shell_history,
     validate_sql_dump,
     validate_svn_entries,
     validate_tar_gz,
@@ -122,7 +130,105 @@ def test_php_config_positive_and_negative() -> None:
     assert validate_php_config(html(PHP_CONFIG)) is None
 
 
+# --- secrets ---------------------------------------------------------------
+
+PRIVATE_KEY = (
+    "-----BEGIN RSA PRIVATE KEY-----\n"
+    "MIIEowIBAAKCAQEA1234567890abcdefghij\n"
+    "-----END RSA PRIVATE KEY-----\n"
+)
+AWS_CREDENTIALS = (
+    "[default]\n"
+    "aws_access_key_id = AKIAIOSFODNN7EXAMPLE\n"
+    "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n"
+)
+
+
+def test_private_key_positive_never_reprints_key_material() -> None:
+    validation = validate_private_key(text(PRIVATE_KEY))
+    assert validation is not None
+    assert validation.confidence == CONFIRMED
+    assert validation.evidence == "-----BEGIN RSA PRIVATE KEY-----"
+    assert "MIIEow" not in validation.evidence
+
+
+def test_private_key_negative() -> None:
+    assert validate_private_key(text("PUBLIC KEY-----\n")) is None
+    assert validate_private_key(text("here is my key: hunter2")) is None
+    assert validate_private_key(text(PRIVATE_KEY, status=404)) is None
+
+
+def test_aws_credentials_mask_the_key_id() -> None:
+    validation = validate_aws_credentials(text(AWS_CREDENTIALS))
+    assert validation is not None
+    assert validation.confidence == CONFIRMED
+    assert "AKIA****" in validation.evidence
+    assert "IOSFODNN7EXAMPLE" not in validation.evidence
+    assert "wJalrXUtnFEMI" not in validation.evidence
+
+
+def test_aws_credentials_need_a_secret_key() -> None:
+    key_only = "aws_access_key_id = AKIAIOSFODNN7EXAMPLE\n"
+    assert validate_aws_credentials(text(key_only)) is None
+    assert validate_aws_credentials(html(AWS_CREDENTIALS)) is None
+
+
+def test_package_auth_positive_variants() -> None:
+    npm = text("//registry.npmjs.org/:_authToken=npm_abc123def456\n")
+    validation = validate_package_auth(npm)
+    assert validation is not None
+    assert "token" in validation.reason
+    assert "npm_abc123" not in validation.evidence
+    composer = text('{"http-basic": {"repo.example.com": {"username": "u"}}}')
+    assert validate_package_auth(composer) is not None
+
+
+def test_package_auth_negative() -> None:
+    assert validate_package_auth(text("nothing here")) is None
+    assert validate_package_auth(text('{"name": "app"}')) is None
+    assert validate_package_auth(text("//registry.npmjs.org/:_authToken=x", status=404)) is None
+
+
+def test_docker_config_positive_and_negative() -> None:
+    body = '{"auths": {"https://index.docker.io/v1/": {"auth": "dXNlcjpwYXNz"}}}'
+    validation = validate_docker_config(text(body))
+    assert validation is not None
+    assert "index.docker.io" in validation.evidence
+    assert validate_docker_config(text('{"auths": {}}')) is None
+    assert validate_docker_config(text('{"auth": "x"}')) is None
+    assert validate_docker_config(text(body, status=404)) is None
+
+
+def test_shell_history_needs_several_commands() -> None:
+    body = (
+        "cd /var/www\nsudo systemctl restart nginx\nmysql -u root -p app\nssh deploy@example.com\n"
+    )
+    validation = validate_shell_history(text(body))
+    assert validation is not None
+    assert validation.confidence == LIKELY
+    assert "3 command line(s)" in validation.evidence
+
+
+def test_shell_history_negative() -> None:
+    assert validate_shell_history(text("sudo systemctl restart nginx\n")) is None
+    assert validate_shell_history(text("a plain note about servers\n")) is None
+    assert validate_shell_history(html("sudo a\nsudo b\nsudo c")) is None
+
+
 # --- version control ------------------------------------------------------
+
+
+def test_git_log_positive_and_negative() -> None:
+    body = (
+        "0" * 40 + " " + "a" * 40 + " Alice <alice@example.com> 1700000000 +0700\t"
+        "commit (initial): first\n"
+    )
+    validation = validate_git_log(text(body))
+    assert validation is not None
+    assert validation.confidence == CONFIRMED
+    assert "alice@example.com" not in validation.evidence
+    assert validate_git_log(text("ref: refs/heads/main\n")) is None
+    assert validate_git_log(html(body)) is None
 
 
 def test_git_head_positive() -> None:
@@ -260,6 +366,26 @@ def test_php_log_positive_variants(body: str) -> None:
 def test_php_log_negative() -> None:
     assert validate_php_log(text("just an ordinary text file")) is None
     assert validate_php_log(html("PHP Fatal error: broke")) is None
+
+
+def test_actuator_positive_and_negative() -> None:
+    body = '{"activeProfiles": ["prod"], "propertySources": []}'
+    validation = validate_actuator(Response(200, "application/json", body, body.encode()))
+    assert validation is not None
+    assert "activeProfiles" in validation.evidence
+    assert validate_actuator(text(body)) is None  # served as text, not JSON
+    assert validate_actuator(Response(200, "application/json", '{"status":"UP"}', b"")) is None
+
+
+def test_metrics_positive_and_negative() -> None:
+    body = "".join(
+        f"# HELP m{index} help\n# TYPE m{index} gauge\nm{index} 1\n" for index in range(3)
+    )
+    validation = validate_metrics(text(body))
+    assert validation is not None
+    assert "3 metric(s)" in validation.evidence
+    assert validate_metrics(text("# HELP m1 help\n# TYPE m1 gauge\n")) is None
+    assert validate_metrics(html(body)) is None
 
 
 # --- directory listings ---------------------------------------------------

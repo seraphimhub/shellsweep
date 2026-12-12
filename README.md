@@ -136,9 +136,23 @@ likely           200  https://example.com/phpmyadmin/index.php
 
 Exposure check complete
   target:   https://example.com
-  checked:  39 path(s) in 2.14s
+  checked:  56 path(s) in 2.14s
   exposed:  2 confirmed  1 likely  0 possible
 ```
+
+The bundled catalogue covers six families:
+
+| Family | Examples |
+| --- | --- |
+| Credentials | `.env` and its variants, PHP and WordPress configuration backups, `.htpasswd` |
+| Keys | SSH and TLS private keys, AWS credentials, npm and Composer tokens, Docker registry credentials |
+| Version control | `.git/HEAD`, `.git/config`, `.git/logs/HEAD`, `.svn/entries`, `.DS_Store` |
+| Backups and dumps | zip, tar.gz, SQL dumps |
+| Debug and admin | `phpinfo()`, server status, Adminer, phpMyAdmin, Spring Boot Actuator, Prometheus metrics |
+| Logs and listings | PHP, Laravel and WordPress logs, exposed directories |
+
+Evidence never reprints a secret. Key identifiers are masked, a private key
+shows only its PEM header, and a registry token is reported by its entry shape.
 
 HTTP behaviour: `GET` only, a truthful `shellsweep/<version>` User-Agent, a
 per-request timeout, and a global delay between requests. TLS verification is

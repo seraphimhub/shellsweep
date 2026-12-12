@@ -6,6 +6,15 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Changed
 
+- **Commented-out code and documentation no longer score.** PHP comments are
+  blanked before the rules and the heuristics run, and the blanking keeps every
+  offset and line number. A docblock that quotes `system($_GET['cmd'])`, or a
+  commented backup of old code, used to reach medium on the regex rule alone.
+- **Sanitized input is not a taint flow.** `intval()`, `escapeshellarg()`,
+  `basename()`, a hash, or an `(int)` cast produces a value that cannot carry a
+  second command or leave its directory, so `system(intval($_GET['id']))` no
+  longer reports 40 points. `filter_var` counts only with a validating or
+  sanitizing filter.
 - **Rule files are parsed with libyaml when the wheel provides it.**
   ``yaml.safe_load`` always uses the pure-Python loader, and the rule set is
   parsed on every start. Loading the bundled rules on this machine dropped
@@ -19,6 +28,10 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Added
 
+- **`assert()` and the raw request line are traced.** `assert` was named in the
+  rule files but missing from the heuristic sink list, so an assigned value
+  reaching it scored nothing. `$_SERVER['QUERY_STRING']`, `REQUEST_URI`,
+  `PHP_SELF`, and `PATH_INFO` are sources now, next to the `HTTP_*` headers.
 - **CI runs the test suite on Windows.** ``windows-latest`` joins the matrix on
   3.9 and 3.13, next to Linux and macOS.
 - **The package ships a `py.typed` marker.** The annotations were already
@@ -33,6 +46,19 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Fixed
 
+- **A variable is followed by name, not by prefix.** The old lookahead matched
+  `$c` inside `$config`, so an input assigned to `$c` looked like it reached any
+  later sink that mentioned a longer name with the same start.
+- **RIFF containers are identified by subtype.** WAV, AVI, and WebP all begin
+  with `RIFF`, and the sniffer called every one of them WebP; a sound file then
+  disagreed with its own extension. TIFF signatures are recognised too.
+- **A login session write is a hint, not a gate.** `$_SESSION['logged'] = 1` is
+  what every hand-written login form does, so it is `shell.session_flag_write`
+  at weight 8. The digest-compared-against-a-literal gate keeps its 26.
+- **Rule validation covers flags, weight, `negate`, and entropy fields.** An
+  unknown flag, a weight outside 0-100, `negate` on a regex rule, or a
+  non-numeric `min_length` is an error at load instead of a rule that silently
+  does something other than it says.
 - **The SARIF base URI is absolute even when the root does not exist.**
   ``Path.resolve`` on Windows with Python 3.9 returns a relative path
   unchanged if neither it nor its parent exists, and ``as_uri`` then raises.

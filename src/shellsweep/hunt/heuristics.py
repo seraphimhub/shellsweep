@@ -295,7 +295,10 @@ class Signal:
     """One heuristic hit: a rule-shaped reason with a line number.
 
     ``rule_id`` matches the ids in the YAML rule files, so a heuristic hit and
-    a regex rule hit are reported and scored identically.
+    a regex rule hit are reported and scored identically. ``source_line`` and
+    ``source_excerpt`` are set when the evidence is a flow: they point at where
+    the request data entered the file, while ``line`` and ``excerpt`` point at
+    the call that consumes it.
     """
 
     rule_id: str
@@ -303,15 +306,21 @@ class Signal:
     weight: int
     line: int = 0
     excerpt: str = ""
+    source_line: int = 0
+    source_excerpt: str = ""
 
     def as_dict(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "rule_id": self.rule_id,
             "description": self.description,
             "weight": self.weight,
             "line": self.line,
             "excerpt": self.excerpt,
         }
+        if self.source_line:
+            payload["source_line"] = self.source_line
+            payload["source_excerpt"] = self.source_excerpt
+        return payload
 
 
 def _line_of(text: str, offset: int) -> int:
@@ -513,13 +522,206 @@ def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
                         f"user input stored in {variable} reaches {func}() {offset} line(s) later"
                     ),
                     weight=weights[kind][1],
-                    line=line_no,
+                    # Point at the call that consumes the value, not at the
+                    # assignment: the sink is what makes the file dangerous,
+                    # and a report that says "line 3" while quoting line 5 is
+                    # hard to check by hand.
+                    line=index + 1,
                     excerpt=_excerpt(candidate),
+                    source_line=line_no,
+                    source_excerpt=_excerpt(line),
                 )
             )
             break
 
     return signals
+
+
+#: Taint flow for the other server runtimes. The PHP heuristic keys off
+#: superglobals; these do the same job for a JSP request object, an ASP
+#: ``Request`` collection, and a CGI script reading its query string.
+JSP_SUFFIXES = frozenset({"jsp", "jspx"})
+ASP_SUFFIXES = frozenset({"asp", "aspx"})
+CGI_SUFFIXES = frozenset({"cgi", "pl", "sh"})
+
+_RE_JSP_SOURCE = re.compile(
+    r"\brequest\s*\.\s*(?:getParameter|getHeader|getHeaders|getCookies|getInputStream)\s*\(",
+    re.IGNORECASE,
+)
+_RE_JSP_SINK = re.compile(
+    r"\b(?P<func>Runtime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s*exec|"
+    r"Runtime\s*\.\s*exec|ProcessBuilder|ProcessImpl\s*\.\s*start|"
+    r"ScriptEngine\w*\s*\.\s*eval)\s*\(",
+    re.IGNORECASE,
+)
+
+_RE_ASP_SOURCE = re.compile(
+    r"\bRequest\s*(?:\.\s*(?:Form|QueryString|Item|Params|Cookies)\s*\[|\[\s*['\"]|\s*\(\s*['\"])",
+    re.IGNORECASE,
+)
+_RE_ASP_SINK = re.compile(
+    r"\b(?P<func>System\s*\.\s*Diagnostics\s*\.\s*Process\s*\.\s*Start|"
+    r"Process\s*\.\s*Start|CreateObject\s*\(\s*['\"]WScript\.Shell|eval|Execute|ExecuteGlobal)\s*\(",
+    re.IGNORECASE,
+)
+
+_RE_CGI_SOURCE = re.compile(
+    r"(?:\$QUERY_STRING\b|\$\{QUERY_STRING\}|\$ENV\s*\{|\$ENV\b|@ARGV\b|"
+    r"\$(?:q|cgi)\s*->\s*param\s*\(|\bparam\s*\()",
+    re.IGNORECASE,
+)
+_RE_CGI_SINK = re.compile(
+    r"\b(?P<func>system|exec|eval|qx|popen|open)\b\s*\(?|`[^`\n]*`",
+    re.IGNORECASE,
+)
+
+#: ``String c = ...`` / ``$cmd = ...`` / ``my $q = ...``: the leftmost plain
+#: assignment on a line. The lookaround keeps ``==`` from counting as one.
+_RE_ASSIGNMENT = re.compile(r"\b([A-Za-z_]\w*)\s*=(?!=)\s*")
+
+
+def _variable_used(line: str, variable: str, prefix: str = "") -> bool:
+    """Return True when ``line`` reads ``variable`` (not only assigns it)."""
+    pattern = r"(?<![A-Za-z0-9_])" + re.escape(prefix + variable) + r"(?![A-Za-z0-9_])"
+    for match in re.finditer(pattern, line):
+        rest = line[match.end() :].lstrip()
+        if rest.startswith("=") and not rest.startswith("=="):
+            continue
+        return True
+    return False
+
+
+def _web_taint_flow(
+    text: str,
+    *,
+    source: re.Pattern[str],
+    sink: re.Pattern[str],
+    rule_id: str,
+    prefix: str = "",
+    window: int = 6,
+    weight: int = 35,
+) -> list[Signal]:
+    """Track request data from ``source`` into ``sink`` across lines.
+
+    The analysis is line-based and deliberately small, but it follows one
+    intermediate variable: ``String c = request.getParameter("c"); String d =
+    "/bin/sh -c " + c; exec(d);`` is one flow, not two unrelated calls. A flow
+    counts only while the source is at most ``window`` lines above the sink.
+    """
+    if source.search(text) is None or sink.search(text) is None:
+        return []
+
+    signals: list[Signal] = []
+    #: variable -> (source line, source line text)
+    tainted: dict[str, tuple[int, str]] = {}
+
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        sink_match = sink.search(line)
+        source_match = source.search(line)
+        tainted_here = [name for name in tainted if _variable_used(line, name, prefix)]
+
+        if sink_match is not None:
+            indirect = next(
+                (name for name in tainted_here if line_no - tainted[name][0] <= window),
+                None,
+            )
+            direct = source_match is not None and (
+                not sink_match.groupdict().get("func")
+                or source_match.start() > sink_match.start()
+                or _inside_call(line, sink_match, source_match)
+            )
+            if indirect is not None:
+                origin_line, origin_text = tainted[indirect]
+                signals.append(
+                    Signal(
+                        rule_id=rule_id,
+                        description=(
+                            f"request data stored in {indirect} reaches "
+                            f"{_call_name(sink_match)}() {line_no - origin_line} line(s) later"
+                        ),
+                        weight=weight,
+                        line=line_no,
+                        excerpt=_excerpt(line),
+                        source_line=origin_line,
+                        source_excerpt=_excerpt(origin_text),
+                    )
+                )
+            elif direct:
+                signals.append(
+                    Signal(
+                        rule_id=rule_id,
+                        description=(
+                            f"request data flows directly into {_call_name(sink_match)}()"
+                        ),
+                        weight=weight,
+                        line=line_no,
+                        excerpt=_excerpt(line),
+                        source_line=line_no,
+                        source_excerpt=_excerpt(line),
+                    )
+                )
+
+        assignment = _RE_ASSIGNMENT.search(line)
+        if assignment is None:
+            continue
+        variable = assignment.group(1)
+        if variable in {"if", "while", "for", "return", "new"}:
+            continue
+        if source_match is not None and source_match.start() >= assignment.end():
+            tainted[variable] = (line_no, line)
+        elif tainted_here:
+            origin = tainted[tainted_here[0]]
+            if line_no - origin[0] <= window:
+                tainted[variable] = origin
+
+    return signals
+
+
+def _inside_call(line: str, sink_match: re.Match[str], source_match: re.Match[str]) -> bool:
+    """Return True when the source sits inside the sink's argument list."""
+    opening = line[sink_match.start() : source_match.start()]
+    return opening.count("(") > opening.count(")")
+
+
+def _call_name(match: re.Match[str]) -> str:
+    """Return the sink function name, trimmed to its last component."""
+    name = match.groupdict().get("func") or "command"
+    name = re.sub(r"\s+", "", name)
+    return name.replace("Runtime.getRuntime().", "")
+
+
+def detect_jsp_taint_flow(text: str, window: int = 6) -> list[Signal]:
+    """Find a JSP request parameter that reaches a process call."""
+    return _web_taint_flow(
+        text,
+        source=_RE_JSP_SOURCE,
+        sink=_RE_JSP_SINK,
+        rule_id="heuristic.jsp_taint_flow",
+        window=window,
+    )
+
+
+def detect_asp_taint_flow(text: str, window: int = 6) -> list[Signal]:
+    """Find an ASP or ASPX request value that reaches process execution."""
+    return _web_taint_flow(
+        text,
+        source=_RE_ASP_SOURCE,
+        sink=_RE_ASP_SINK,
+        rule_id="heuristic.asp_taint_flow",
+        window=window,
+    )
+
+
+def detect_cgi_taint_flow(text: str, window: int = 6) -> list[Signal]:
+    """Find a CGI or shell script that hands request data to a command."""
+    return _web_taint_flow(
+        text,
+        source=_RE_CGI_SOURCE,
+        sink=_RE_CGI_SINK,
+        rule_id="heuristic.cgi_taint_flow",
+        prefix="$",
+        window=window,
+    )
 
 
 def detect_obfuscation(text: str) -> list[Signal]:
@@ -624,13 +826,19 @@ def has_user_input(text: str) -> bool:
 
 
 __all__ = [
+    "ASP_SUFFIXES",
+    "CGI_SUFFIXES",
     "DANGEROUS_FUNCTIONS",
+    "JSP_SUFFIXES",
     "OBFUSCATION_FUNCTIONS",
     "USER_INPUT_SOURCES",
     "Signal",
     "dangerous_call_names",
     "detect_embedded_php",
+    "detect_asp_taint_flow",
+    "detect_cgi_taint_flow",
     "detect_high_entropy",
+    "detect_jsp_taint_flow",
     "detect_obfuscation",
     "detect_taint_flow",
     "excerpt_at",

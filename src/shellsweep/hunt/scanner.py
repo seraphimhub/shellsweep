@@ -382,6 +382,15 @@ def score_file(
     if php_shaped:
         signals.extend(heur.detect_taint_flow(code))
         signals.extend(heur.detect_obfuscation(code))
+    # The same request-to-process flow exists in JSP, ASP/ASPX, and CGI. The
+    # PHP heuristic cannot see those languages, and a shell in any of them is
+    # just as direct, so each gets its own line-based flow check.
+    if suffix in heur.JSP_SUFFIXES:
+        signals.extend(heur.detect_jsp_taint_flow(text))
+    elif suffix in heur.ASP_SUFFIXES:
+        signals.extend(heur.detect_asp_taint_flow(text))
+    elif suffix in heur.CGI_SUFFIXES:
+        signals.extend(heur.detect_cgi_taint_flow(text))
     if entry.size >= MIN_SIZE_FOR_ENTROPY:
         signals.extend(heur.detect_high_entropy(text))
 

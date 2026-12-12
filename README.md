@@ -30,16 +30,31 @@ context instead of trusting a binary verdict.
 
 ## Install
 
-Not published on PyPI yet, so install from a checkout:
+```bash
+pipx install shellsweep
+# or: pip install shellsweep
+```
+
+Requires Python 3.9 or newer. PyYAML is the only runtime dependency.
+
+To upgrade a copy that is already installed:
+
+```bash
+pipx upgrade shellsweep
+# or: pip install --upgrade shellsweep
+```
+
+To work on the code itself, install from a checkout:
 
 ```bash
 git clone https://github.com/seraphimhub/shellsweep.git
 cd shellsweep
-pipx install .
-# or: pip install .
+pipx install -e .
+# or: pip install -e .
 ```
 
-Requires Python 3.9 or newer. PyYAML is the only runtime dependency.
+An editable install reads `src/` directly, so a `git pull` shows up without
+reinstalling. A plain `pip install .` copies the code once and stays behind.
 
 From a source checkout you can also run it in place, without installing:
 

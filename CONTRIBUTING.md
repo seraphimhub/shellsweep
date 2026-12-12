@@ -32,13 +32,15 @@ pytest -q \
 
 ## Adding a detection rule
 
-Rules are data, not code: one YAML (or JSON) document per file under
-`src/shellsweep/rules/`. Every rule needs an `id`, a `description` and a
-`weight`, plus either `patterns` (regex, optionally narrowed with `file_types`
-and `flags`) or `type: path` for a glob over the relative path.
+Rules are data, not code: YAML (or JSON) files under `src/shellsweep/rules/`,
+and one file can hold several rules. Every rule needs an `id`, a `description`
+and a `weight`, plus one of three types: `regex` with `patterns` (optionally
+narrowed with `file_types` and `flags`), `path` for a glob over the relative
+path, or `entropy` with `threshold` and `min_length` for a high-entropy token.
 
-Weights are additive and capped at 100; a file is reported at `medium` from 25
-and `high` from 60.
+Weights are summed and capped at 100; overlapping signals on the same line and
+rule family are discounted, as described in `README.md`. A file is reported at
+`medium` from 25 and `high` from 60.
 
 ```yaml
 version: 1

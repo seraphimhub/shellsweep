@@ -87,7 +87,7 @@ Scan complete
   scanned:  1842 file(s) in 0.41s
   rules:    44 loaded
   skipped:  17 by type, 3 by size, 2 excluded dir(s), 0 symlink(s), 0 unreadable
-  findings: 1 high  1 medium  0 low
+  findings: 2 high  0 medium  0 low
 Access log: 4 request(s) matched flagged file(s).
 ```
 
@@ -101,7 +101,10 @@ Useful flags:
 | `--ext LIST` | Scan only these extensions, e.g. `php,js`. |
 | `--exclude LIST` | Extra directory names to prune. |
 | `--max-size BYTES` | Skip files larger than this (default 2 MiB). |
+| `--follow-symlinks` | Follow symlinked directories (off by default). |
 | `--no-context` | Disable location, filename, permission, and magic-byte checks. |
+| `--json` | Emit the JSON document instead of the table. |
+| `--sarif` | Emit SARIF 2.1.0. |
 | `-v` | List every reason per finding, not only the strongest. |
 | `--access-log FILE` | Correlate findings with an nginx/Apache access log. |
 | `--fail-on LEVEL` | Exit 1 only for findings at `low`, `medium`, or `high` (default `low`). |
@@ -138,16 +141,23 @@ Exposure check complete
 ```
 
 HTTP behaviour: `GET` only, a truthful `shellsweep/<version>` User-Agent, a
-per-request timeout, a global delay between requests (default 200 ms), and at
-most four workers. TLS verification is on; `--insecure` exists for lab hosts
-with self-signed certificates.
+per-request timeout, and a global delay between requests. TLS verification is
+on by default.
 
-`exposed` also accepts `--fail-on`. A `confirmed` result counts as high, a
-`likely` result as medium, and a `possible` result as low, so
-`--fail-on high` makes CI fail only on confirmed exposures.
+| Flag | Purpose |
+| --- | --- |
+| `--paths FILE` | Load a custom path catalogue; see `src/shellsweep/data/paths.yaml` for the format. |
+| `--timeout SECONDS` | Per-request timeout (default 10). |
+| `--concurrency N` | Parallel requests (default 4). |
+| `--delay SECONDS` | Minimum gap between requests (default 0.2). |
+| `--insecure` | Skip TLS certificate verification (lab and self-signed hosts only). |
+| `--json` | Emit the JSON document instead of the table. |
+| `-v` | Show the matched evidence for every result. |
+| `--fail-on LEVEL` | Exit 1 only for results at `low`, `medium`, or `high` (default `low`). |
 
-Use a custom catalogue with `--paths FILE`; see `src/shellsweep/data/paths.yaml`
-for the format.
+A `confirmed` result counts as high, a `likely` result as medium, and a
+`possible` result as low, so `--fail-on high` makes CI fail only on confirmed
+exposures.
 
 ### Updating rules without upgrading the tool
 
@@ -379,12 +389,14 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
 ruff check .
-pytest
+ruff format --check .
+mypy src/
+pytest -q
 python -m build
 ```
 
-CI runs lint and tests on Python 3.9 through 3.13, on Linux and macOS, and on
-Windows at 3.9 and 3.13.
+CI runs lint and tests on Linux at Python 3.9 through 3.13, on macOS at 3.9,
+3.12, and 3.13, and on Windows at 3.9 and 3.13.
 
 The package ships a `py.typed` marker (PEP 561), so an editor or a `mypy` run
 in a project that depends on `shellsweep` uses the annotations instead of

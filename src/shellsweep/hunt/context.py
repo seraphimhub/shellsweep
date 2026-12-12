@@ -9,6 +9,7 @@ score.
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass
 
@@ -166,6 +167,16 @@ def check_magic(head: bytes, suffix: str) -> MagicResult:
     )
 
 
+def posix_permissions_available() -> bool:
+    """Return False where ``st_mode`` carries no POSIX permission bits.
+
+    Windows reports a synthetic mode for every file, so a "world-writable" or
+    "executable bit" finding there would describe the platform instead of the
+    file. Those two checks run only on POSIX hosts.
+    """
+    return os.name != "nt"
+
+
 def _in_untrusted_dir(relative: str) -> str | None:
     """Return the untrusted directory component of ``relative``, if any.
 
@@ -250,8 +261,9 @@ def context_signals(
         )
 
     mode = entry.mode & 0o777
+    posix_modes = posix_permissions_available()
     # World-writable code is how one compromised site becomes two.
-    if mode & 0o002 and entry.suffix in CODE_EXTENSIONS:
+    if posix_modes and mode & 0o002 and entry.suffix in CODE_EXTENSIONS:
         signals.append(
             Signal(
                 rule_id="context.world_writable",
@@ -264,7 +276,8 @@ def context_signals(
     # An executable bit on something that is not a script is how attackers keep
     # a dropped binary runnable.
     if (
-        mode & 0o111
+        posix_modes
+        and mode & 0o111
         and entry.suffix not in CODE_EXTENSIONS
         and entry.suffix in ("txt", "log", "jpg", "png", "gif")
     ):
@@ -350,5 +363,6 @@ __all__ = [
     "MagicResult",
     "check_magic",
     "context_signals",
+    "posix_permissions_available",
     "sniff_magic",
 ]

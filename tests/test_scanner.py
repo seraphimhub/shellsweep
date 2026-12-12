@@ -251,6 +251,31 @@ def test_binary_sniffing_can_be_narrowed_by_extension(make_tree, ruleset: RuleSe
     assert result.findings == []
 
 
+def test_finding_paths_use_forward_slashes(make_tree, ruleset: RuleSet) -> None:
+    """A baseline written on one platform has to match a run on another."""
+    root = make_tree({"uploads/2024/x.php": "<?php system($_GET['c']);\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert [finding.path for finding in result.findings] == ["uploads/2024/x.php"]
+
+
+def test_permission_checks_are_skipped_without_posix_modes(
+    make_tree, ruleset: RuleSet, monkeypatch
+) -> None:
+    """Windows reports a synthetic mode, so it must not become a finding."""
+    from shellsweep.hunt import context as context_mod
+
+    monkeypatch.setattr(context_mod, "posix_permissions_available", lambda: False)
+    root = make_tree({"uploads/x.php": "<?php echo 1;\n"})
+    (root / "uploads" / "x.php").chmod(0o777)
+
+    reasons = {
+        reason.rule_id
+        for finding in scan(root, ruleset=ruleset, min_score=1).findings
+        for reason in finding.reasons
+    }
+    assert "context.world_writable" not in reasons
+
+
 def test_walker_skips_symlinks(make_tree, ruleset: RuleSet) -> None:
     root = make_tree({"real.php": "<?php system($_GET['a']);\n"})
     link = root / "loop.php"

@@ -80,6 +80,13 @@ jobs:
             python-version: "3.12"
           - os: macos-latest
             python-version: "3.13"
+          # Windows has different path separators, file modes, and symlink
+          # rules. The oldest interpreter and a current one are enough to
+          # gate the platform.
+          - os: windows-latest
+            python-version: "3.9"
+          - os: windows-latest
+            python-version: "3.13"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0

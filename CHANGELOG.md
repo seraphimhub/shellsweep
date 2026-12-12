@@ -19,6 +19,8 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Added
 
+- **CI runs the test suite on Windows.** ``windows-latest`` joins the matrix on
+  3.9 and 3.13, next to Linux and macOS.
 - **The package ships a `py.typed` marker.** The annotations were already
   enforced by `mypy --strict` in CI, but without the PEP 561 marker an editor
   or type checker in a project that depends on `shellsweep` ignored them.
@@ -31,6 +33,15 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Fixed
 
+- **Relative paths use forward slashes on every platform.** Findings came from
+  ``os.path.relpath`` with the host separator, so a run on Windows wrote
+  ``wp-content\\uploads\\x.php`` into JSON, SARIF, and baselines, and a
+  baseline written on Linux never matched there. The path is normalised once,
+  in the walker.
+- **Permission checks are skipped where the platform has no POSIX modes.**
+  Windows reports a synthetic ``st_mode`` for every file, so the world-writable
+  and executable-bit rules would fire on ordinary files. They now run only on
+  POSIX hosts, which is where the bits mean something.
 - **A path catalogue with a syntax error exits 2 instead of raising.** The same
   gap the rule loader had: ``--paths`` pointed at a YAML file that did not
   parse raised ``yaml.YAMLError``, which the CLI does not catch. It is now a

@@ -313,7 +313,10 @@ class Walker:
             self.stats.scanned += 1
             yield FileEntry(
                 path=Path(entry.path),
-                relative=os.path.relpath(entry.path, self.root),
+                # Forward slashes keep reports, baselines, and SARIF identical
+                # on every platform, so a baseline written on Linux still
+                # applies to a run on Windows.
+                relative=os.path.relpath(entry.path, self.root).replace(os.sep, "/"),
                 size=stat.st_size,
                 mtime=stat.st_mtime,
                 mode=stat.st_mode,

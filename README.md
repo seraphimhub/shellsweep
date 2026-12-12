@@ -315,7 +315,8 @@ pytest
 python -m build
 ```
 
-CI runs lint and tests on Python 3.9 through 3.13.
+CI runs lint and tests on Python 3.9 through 3.13, on Linux and macOS, and on
+Windows at 3.9 and 3.13.
 
 The package ships a `py.typed` marker (PEP 561), so an editor or a `mypy` run
 in a project that depends on `shellsweep` uses the annotations instead of

@@ -425,9 +425,11 @@ look-alikes that trigger the same rules without being executable.
   8 KiB. A payload placed in the middle of a large asset is not seen. Archive
   members are not opened, so a shell inside a zip is found only if the archive
   itself carries a signature.
-- `exposed` checks a fixed catalogue. It cannot discover paths that are not in
-  the list, and a custom 404 page that returns a valid-looking file can still
-  fool the validators. Treat "confirmed" as strong evidence, not proof.
+- `exposed` checks the bundled catalogue plus whatever `--path` and
+  `--wordlist` add. It does not crawl links or guess names, so a path nobody
+  listed is not checked, and a custom 404 page that returns a valid-looking
+  file can still fool the validators. Treat "confirmed" as strong evidence,
+  not proof.
 - `--wordpress` needs network access to `api.wordpress.org`. Without it the rest
   of the scan still runs.
 - Rules are tuned against a clean WordPress tree, which costs recall at the

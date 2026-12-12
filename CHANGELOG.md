@@ -2,6 +2,38 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
+## [0.2.0] - 2026-12-13
+
+The exposed checker was a fixed list of paths with a table on the end. It can
+now be pointed at paths of your own, survives a flaky server, and reports to
+the same places the scanner does.
+
+### Added
+
+- **A wider catalogue.** 39 paths became 56, and each new family has its own
+  validator: SSH and TLS private keys (header only, never the key material),
+  AWS shared credentials (key id masked), npm and Composer registry tokens,
+  Docker registry credentials, shell history, `.git/logs/HEAD`, Spring Boot
+  Actuator endpoints, and Prometheus metrics.
+- **`--path` and `--wordlist`.** Extra paths can be checked without editing the
+  bundled catalogue. A wordlist is one path per line, optionally followed by a
+  validator kind; a line without a kind gets the new `auto` validator, which
+  runs every validator against the response and keeps the strongest match.
+  Paths already in the catalogue are not requested twice.
+- **`--retries N`.** A connection failure, a timeout, a `429`, or a `5xx` is
+  tried again after a doubling wait, and a `Retry-After` header is honoured up
+  to five seconds. A `404` or a `403` is never retried.
+- **`--sarif`** writes SARIF 2.1.0 with one rule per checked path, so a
+  code-scanning dashboard can ingest an exposure check.
+- **`--baseline` and `--diff`.** A baseline records the exposures that are
+  already known; a diff reports only paths that are new or whose confidence
+  went up. The JSON carries `diff_applied` and `suppressed`.
+
+### Changed
+
+- The exposed JSON document now always carries `diff_applied` and
+  `suppressed`, so the shape stays the same whether or not a diff ran.
+
 ## [0.1.2] - 2026-12-13
 
 A pass over the findings from a realistic test site. The scanner saw the right

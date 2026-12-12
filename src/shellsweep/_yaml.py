@@ -15,6 +15,10 @@ from typing import Any
 
 import yaml
 
+#: Re-exported so a caller can catch a parse failure without importing
+#: PyYAML itself, which keeps the dependency in one place.
+YAMLError = yaml.YAMLError
+
 _Loader: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
@@ -23,4 +27,4 @@ def safe_load(text: str) -> Any:
     return yaml.load(text, Loader=_Loader)
 
 
-__all__ = ["safe_load"]
+__all__ = ["YAMLError", "safe_load"]

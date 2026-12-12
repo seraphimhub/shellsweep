@@ -31,6 +31,10 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Fixed
 
+- **A path catalogue with a syntax error exits 2 instead of raising.** The same
+  gap the rule loader had: ``--paths`` pointed at a YAML file that did not
+  parse raised ``yaml.YAMLError``, which the CLI does not catch. It is now a
+  ``ValueError`` naming the file, which is what the `exposed` handler expects.
 - **A payload appended past the first 8 KiB of a media file is found.** Only
   the head of a JPEG, GIF, or archive was read, so a shell added to the end of
   a real image - the shape an append-to-image upload produces - sat outside the

@@ -255,6 +255,14 @@ def test_bad_catalogue_kind_is_rejected(tmp_path) -> None:
         load_catalogue(catalogue)
 
 
+def test_malformed_catalogue_is_a_value_error(tmp_path) -> None:
+    """A broken --paths file is a usage error, so the CLI must exit 2."""
+    catalogue = tmp_path / "paths.yaml"
+    catalogue.write_text("version: 1\npaths: [unclosed\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a valid path catalogue"):
+        load_catalogue(catalogue)
+
+
 def write_catalogue(tmp_path, path: str, kind: str):
     catalogue = tmp_path / "paths.yaml"
     catalogue.write_text(

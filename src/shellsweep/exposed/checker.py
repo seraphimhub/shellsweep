@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import __version__
-from .._yaml import safe_load
+from .._yaml import YAMLError, safe_load
 from . import soft404, validators
 
 DEFAULT_PATHS_FILE = Path(__file__).resolve().parent.parent / "data" / "paths.yaml"
@@ -135,7 +135,12 @@ def load_catalogue(path: Path | str | None = None) -> list[PathSpec]:
     if not source.is_file():
         raise FileNotFoundError(f"path catalogue not found: {source}")
 
-    document = safe_load(source.read_text(encoding="utf-8"))
+    try:
+        document = safe_load(source.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, YAMLError) as exc:
+        # The CLI catches ValueError and exits 2; a YAMLError would print a
+        # traceback instead, for a file the operator was asked to fix.
+        raise ValueError(f"{source.name}: not a valid path catalogue: {exc}") from exc
     if not isinstance(document, dict):
         raise ValueError(f"{source.name}: top level must be a mapping")
     entries = document.get("paths")

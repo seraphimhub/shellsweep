@@ -30,7 +30,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import context as context_mod
@@ -319,6 +319,64 @@ def _read_media(path: Path, size: int) -> tuple[bytes, str] | None:
     return head, text
 
 
+def _embedded_php_block(text: str) -> tuple[str, int] | None:
+    """Return the embedded PHP block and the lines before it, or None.
+
+    The block starts at the first PHP open tag and ends at ``?>`` or at the end
+    of the file. The second item is a 0-based line offset, so a signal reported
+    against the block can be moved back to the line it came from in the real
+    file.
+    """
+    lowered = text.lower()
+    start = lowered.find("<?php")
+    if start < 0:
+        start = lowered.find("<?=")
+    if start < 0:
+        return None
+    end = lowered.find("?>", start)
+    block = text[start : end + 2] if end >= 0 else text[start:]
+    return block, text.count("\n", 0, start)
+
+
+def _shift_lines(signals: Sequence[heur.Signal], offset: int) -> list[heur.Signal]:
+    """Move block-relative line numbers back onto the original file."""
+    if not offset:
+        return list(signals)
+    return [
+        replace(
+            signal,
+            line=signal.line + offset if signal.line else 0,
+            source_line=signal.source_line + offset if signal.source_line else 0,
+        )
+        for signal in signals
+    ]
+
+
+def _embedded_php_signals(text: str, ruleset: RuleSet, relative: str) -> list[heur.Signal]:
+    """Score the PHP block hidden behind an image header.
+
+    A polyglot file used to stop at ``context.polyglot``: the header proved the
+    file was built to pass a format check, but the payload itself was never
+    read. The payload is the dangerous part, so the block is run through the
+    PHP rules and the PHP heuristics exactly as a ``.php`` file would be. Line
+    numbers are shifted back to the position in the real file.
+    """
+    found = _embedded_php_block(text)
+    if found is None:
+        return []
+    block, offset = found
+    code = heur.mask_php_comments(block)
+    signals: list[heur.Signal] = []
+    for rule in ruleset.applicable("php"):
+        if rule.type == "regex":
+            signals.extend(ruleset.match_regex(rule, code, relative))
+        elif rule.type == "entropy":
+            signals.extend(ruleset.match_entropy(rule, code))
+    signals.extend(heur.detect_taint_flow(code))
+    signals.extend(heur.detect_obfuscation(code))
+    return _shift_lines(signals, offset)
+
+
 def score_file(
     entry: FileEntry,
     text: str,
@@ -346,12 +404,12 @@ def score_file(
         if enable_context:
             signals.extend(context_mod.context_signals(entry, head, text, now=now))
         # Source rules are skipped over compressed bytes, but PHP source in a
-        # media or archive file is the evasion the extension filter cannot see,
-        # so that one construct is looked for by hand. A file that already
-        # tripped the polyglot check is the same construct and is not charged
-        # for twice: the header is the stronger evidence and carries more
-        # weight, so it speaks for the file.
-        if not any(signal.rule_id == "context.polyglot" for signal in signals):
+        # media or archive file is the evasion the extension filter cannot see.
+        # When the header is valid the payload behind it is read and scored as
+        # PHP source; otherwise the file only has to look like a renamed shell.
+        if any(signal.rule_id == "context.polyglot" for signal in signals):
+            signals.extend(_embedded_php_signals(text, ruleset, entry.relative))
+        else:
             signals.extend(heur.detect_embedded_php(text, suffix))
         return signals
 

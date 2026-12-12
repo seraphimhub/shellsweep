@@ -11,6 +11,7 @@ import textwrap
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Protocol
 
+from .sanitize import sanitize_text
 from .theme import BOLD, CYAN, DIM, GREEN, GREY, Painter, neutralize
 
 
@@ -197,7 +198,7 @@ def render_findings(
                 location = f"line {reason.line}" if reason.line else "file"
                 lines.append(f"{'':<7} {'':>5}  {marker} {reason.rule_id} ({location})")
                 if reason.excerpt:
-                    for chunk in textwrap.wrap(neutralize(reason.excerpt), 90) or [""]:
+                    for chunk in textwrap.wrap(sanitize_text(reason.excerpt), 90) or [""]:
                         lines.append(f"{'':<7} {'':>5}      {paintable(chunk, GREY)}")
 
     return "\n".join(lines)
@@ -247,7 +248,7 @@ def render_exposed(
         lines.append(f"{confidence} {status}  {_truncate(item.url, 70)}")
         lines.append(f"{'':<13} {'':>6}  {paintable(neutralize(item.reason), DIM)}")
         if verbose and item.evidence:
-            for chunk in textwrap.wrap(neutralize(item.evidence), 90):
+            for chunk in textwrap.wrap(sanitize_text(item.evidence), 90):
                 lines.append(f"{'':<13} {'':>6}      {paintable(chunk, GREY)}")
 
     return "\n".join(lines)

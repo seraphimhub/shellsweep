@@ -7,9 +7,10 @@ present, so piping output to a file or a log collector produces clean text.
 from __future__ import annotations
 
 import os
-import re
 import sys
 from typing import TextIO
+
+from .sanitize import sanitize_text
 
 RESET = "\033[0m"
 BOLD = "\033[1m"
@@ -35,21 +36,15 @@ def color_enabled(stream: TextIO | None = None) -> bool:
     return bool(getattr(target, "isatty", lambda: False)())
 
 
-#: An ANSI escape sequence: CSI, OSC, or a two-character escape.
-_ANSI = re.compile(r"\x1b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-Z\\-_])")
-
-#: C0 and C1 control characters, excluding tab and newline.
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-
-
-def neutralize(text: str) -> str:
-    """Strip terminal escape sequences and control characters from ``text``.
+def neutralize(text: str, limit: int | None = None) -> str:
+    """Return ``text`` safe to print, with control characters made visible.
 
     Every string that originates in a scanned file goes through this before it
-    reaches the terminal. A shell named ``\x1b[2Kclean.php`` must show up as an
-    ordinary path, not as a line the report hides.
+    reaches the terminal. A shell named ``\x1b[2Kclean.php`` shows up as the
+    literal text ``\\x1b[2Kclean.php``: the escape is visible, but a terminal
+    never acts on it.
     """
-    return _CONTROL.sub("", _ANSI.sub("", text))
+    return sanitize_text(text, limit=limit)
 
 
 class Painter:

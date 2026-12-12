@@ -12,6 +12,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
+from ..report.sanitize import sanitize_text
+
 #: Superglobals and request helpers that carry attacker-controlled data in PHP.
 USER_INPUT_SOURCES = (
     "$_GET",
@@ -312,14 +314,18 @@ class Signal:
     def as_dict(self) -> dict[str, object]:
         payload: dict[str, object] = {
             "rule_id": self.rule_id,
-            "description": self.description,
+            "description": sanitize_text(self.description),
             "weight": self.weight,
             "line": self.line,
-            "excerpt": self.excerpt,
+            # JSON and SARIF readers are not terminals, but a NUL or an ESC in
+            # a saved report still breaks parsers and copy-paste. The original
+            # byte count is kept next to the cleaned excerpt for reference.
+            "excerpt": sanitize_text(self.excerpt),
+            "excerpt_bytes": len(self.excerpt.encode("utf-8", errors="replace")),
         }
         if self.source_line:
             payload["source_line"] = self.source_line
-            payload["source_excerpt"] = self.source_excerpt
+            payload["source_excerpt"] = sanitize_text(self.source_excerpt)
         return payload
 
 

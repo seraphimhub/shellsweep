@@ -119,13 +119,14 @@ def test_hunt_cli_never_writes_to_the_target(tmp_path: Path, capsys) -> None:
     assert before == after, "the hunt command modified the tree it scanned"
 
 
-def test_neutralize_strips_ansi_and_control_characters() -> None:
+def test_neutralize_makes_ansi_and_control_characters_visible() -> None:
     hostile = "\x1b[2K\x1b[31mred\x1b[0m\x07bell\x00nul\x9bdesconly"
-    assert neutralize(hostile) == "redbellnuldesconly"
-    # A tab and a newline are legitimate text; a carriage return is not, since
-    # it can overwrite the line a report has already printed.
-    assert neutralize("a\tb\nc\rd") == "a\tb\ncd"
-    assert neutralize("\x1b]0;title\x07after") == "after"
+    assert neutralize(hostile) == ("\\x1b[2K\\x1b[31mred\\x1b[0m\\x07bell\\x00nul\\x9bdesconly")
+    # Tab and newline would break the table layout, and a carriage return can
+    # overwrite a line already printed, so all three become a space or a
+    # visible escape.
+    assert neutralize("a\tb\nc\rd") == "a b c\\x0dd"
+    assert neutralize("\x1b]0;title\x07after") == "\\x1b]0;title\\x07after"
 
 
 def test_table_output_cannot_carry_terminal_escapes() -> None:
@@ -152,12 +153,14 @@ def test_table_output_cannot_carry_terminal_escapes() -> None:
     assert "\x1b" not in rendered
     assert "\x07" not in rendered
     assert "\x00" not in rendered
-    assert "uploads/evil.php" in rendered
+    # The escape is visible as literal text, not obeyed.
+    assert "\\x1b[2Kuploads/" in rendered
+    assert "evil" in rendered
     # Coloured output paints paths that came from disk, but still betrays no
     # escape sequence the file supplied.
     coloured = table.render_findings([finding], Painter(True), verbose=True)
-    assert "[2K" not in coloured
-    assert "[8m" not in coloured
+    assert "\x1b[2K" not in coloured
+    assert "\x1b[8m" not in coloured
 
 
 def test_truncate_shrinks_long_paths_and_keeps_the_tail() -> None:

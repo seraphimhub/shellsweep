@@ -21,6 +21,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from .. import __version__
+from .sanitize import sanitize_text
 
 SARIF_VERSION = "2.1.0"
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -65,8 +66,10 @@ def build(findings: Sequence[Any], root: str = ".") -> dict[str, Any]:
         ]
 
         message_parts = [f"score {finding.score}/100 ({finding.level})"]
+        if getattr(finding, "context_only", False):
+            message_parts.append("context-only: no evidence from file content")
         message_parts.extend(
-            f"{reason.rule_id}: {reason.description}" for reason in finding.reasons
+            f"{reason.rule_id}: {sanitize_text(reason.description)}" for reason in finding.reasons
         )
 
         results.append(
@@ -79,6 +82,7 @@ def build(findings: Sequence[Any], root: str = ".") -> dict[str, Any]:
                     "score": finding.score,
                     "level": finding.level,
                     "ruleIds": finding.rule_ids,
+                    "contextOnly": bool(getattr(finding, "context_only", False)),
                 },
             }
         )

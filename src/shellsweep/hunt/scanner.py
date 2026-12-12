@@ -36,7 +36,7 @@ from pathlib import Path
 from . import context as context_mod
 from . import heuristics as heur
 from .rules import Rule, RuleError, load_rules
-from .walker import BINARY_EXTENSIONS, FileEntry, Walker, WalkStats, read_text
+from .walker import BINARY_EXTENSIONS, FileEntry, Walker, WalkStats
 
 LEVEL_LOW = "low"
 LEVEL_MEDIUM = "medium"
@@ -49,6 +49,10 @@ THRESHOLD_HIGH = 60
 #: Files smaller than this are still read, but the entropy check needs volume
 #: to be meaningful, so it is skipped below this size.
 MIN_SIZE_FOR_ENTROPY = 1024
+
+#: How many leading bytes the magic-byte check needs. The first block of a
+#: file is enough to identify every signature the loader knows.
+HEAD_BYTES = 512
 
 #: How many bytes to read from each edge of a media or archive file when
 #: looking for an embedded payload. Payloads are appended right after the
@@ -265,6 +269,20 @@ class RuleSet:
         ]
 
 
+def _read_bytes(path: Path, max_bytes: int) -> bytes | None:
+    """Read at most ``max_bytes`` from one file, or None when it cannot be read.
+
+    The decoded text and the magic-byte head come from this one read. Opening
+    the file a second time for its first 512 bytes did the same I/O twice and
+    added a second failure path to keep consistent.
+    """
+    try:
+        with path.open("rb") as handle:
+            return handle.read(max_bytes)
+    except OSError:
+        return None
+
+
 def _read_media(path: Path, size: int) -> tuple[bytes, str] | None:
     """Read the readable edges of a media or archive file.
 
@@ -428,17 +446,15 @@ def scan(
                 continue
             head, text = payload
         else:
-            decoded = read_text(entry.path, walker.max_bytes)
-            if decoded is None:
+            raw = _read_bytes(entry.path, walker.max_bytes)
+            if raw is None:
                 walker.stats.skipped_unreadable += 1
                 errors.append(f"unreadable: {entry.relative}")
                 continue
-            text = decoded
-            try:
-                with entry.path.open("rb") as handle:
-                    head = handle.read(512)
-            except OSError:
-                head = text[:512].encode("utf-8", errors="replace")
+            # Errors are replaced rather than raised: a partly corrupted shell
+            # is still evidence, and one bad byte must not end the scan.
+            text = raw.decode("utf-8", errors="replace")
+            head = raw[:HEAD_BYTES]
 
         signals = score_file(
             entry, text, head, active_rules, enable_context=enable_context, now=now

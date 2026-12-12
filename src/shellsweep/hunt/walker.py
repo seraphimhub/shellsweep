@@ -340,20 +340,6 @@ class Walker:
         return ""
 
 
-def read_text(path: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> str | None:
-    """Read ``path`` as text, returning None if it cannot be decoded.
-
-    Errors are replaced rather than raised: a partially corrupted shell is
-    still evidence, and a scan should never die on one bad byte.
-    """
-    try:
-        with open(path, "rb") as handle:
-            raw = handle.read(max_bytes)
-    except (OSError, PermissionError):
-        return None
-    return raw.decode("utf-8", errors="replace")
-
-
 __all__ = [
     "DEFAULT_EXCLUDES",
     "DEFAULT_EXTENSIONS",
@@ -362,5 +348,4 @@ __all__ = [
     "NOISE_NAMES",
     "WalkStats",
     "Walker",
-    "read_text",
 ]

@@ -9,9 +9,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from shellsweep.cli import EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS, main
-from shellsweep.exposed import check_paths, load_catalogue
+from shellsweep.exposed import check_paths, load_catalogue, load_wordlist, merge_specs
 from shellsweep.exposed.checker import (
+    EXTRA_KIND,
     CheckResult,
+    PathSpec,
     collapse_git_findings,
     normalise_target,
 )
@@ -235,6 +237,87 @@ def test_custom_catalogue_is_honoured(server: str, tmp_path) -> None:
     assert [result.path for result in report.results] == [".env"]
     payload = report.as_dict()
     assert payload["counts"]["confirmed"] == 1
+
+
+def test_wordlist_without_a_kind_uses_auto(server: str, tmp_path) -> None:
+    wordlist = tmp_path / "paths.txt"
+    wordlist.write_text("# my own list\n\n.env\n.htpasswd htpasswd\n", encoding="utf-8")
+    report = check_paths(
+        server,
+        catalogue=[PathSpec("does-not-exist.php", "auto")],
+        wordlist_file=wordlist,
+        delay=0,
+    )
+    found = {result.path for result in report.results}
+    assert {".env", ".htpasswd"} <= found
+    assert report.checked == 3
+
+
+def test_wordlist_lines_parse_into_specs(tmp_path) -> None:
+    wordlist = tmp_path / "paths.txt"
+    wordlist.write_text("/admin/\n.env env\n", encoding="utf-8")
+    specs = load_wordlist(wordlist)
+    assert [(spec.path, spec.kind) for spec in specs] == [("admin/", EXTRA_KIND), (".env", "env")]
+
+
+def test_wordlist_with_an_unknown_kind_is_rejected(tmp_path) -> None:
+    wordlist = tmp_path / "paths.txt"
+    wordlist.write_text(".env\nsecret.txt nope\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="line 2"):
+        load_wordlist(wordlist)
+
+
+def test_missing_wordlist_raises_file_not_found(tmp_path) -> None:
+    with pytest.raises(FileNotFoundError):
+        load_wordlist(tmp_path / "nope.txt")
+
+
+def test_extra_path_is_checked_on_top_of_the_catalogue(server: str) -> None:
+    report = check_paths(server, extra_paths=["/.env"], delay=0)
+    # .env is already in the bundled catalogue, so it is reported once.
+    assert [result.path for result in report.results if result.path == ".env"] == [".env"]
+    assert report.checked == len(load_catalogue())
+
+
+def test_merge_specs_keeps_the_first_of_each_path() -> None:
+    merged = merge_specs(
+        [PathSpec(".env", "env")],
+        [PathSpec(".ENV", "auto"), PathSpec("admin/", "auto")],
+    )
+    assert [(spec.path, spec.kind) for spec in merged] == [(".env", "env"), ("admin/", "auto")]
+
+
+def test_cli_accepts_an_ad_hoc_path(server: str, tmp_path, capsys) -> None:
+    catalogue = tmp_path / "paths.yaml"
+    catalogue.write_text("version: 1\npaths:\n  - path: nothing-here.txt\n    kind: env\n")
+    code = main(
+        [
+            "exposed",
+            server,
+            "--paths",
+            str(catalogue),
+            "--path",
+            ".htpasswd",
+            "--delay",
+            "0",
+        ]
+    )
+    assert code == EXIT_FINDINGS
+    assert ".htpasswd" in capsys.readouterr().out
+
+
+def test_cli_rejects_a_bad_wordlist(server: str, tmp_path, capsys) -> None:
+    wordlist = tmp_path / "paths.txt"
+    wordlist.write_text(".env nope\n", encoding="utf-8")
+    code = main(["exposed", server, "--wordlist", str(wordlist), "--delay", "0"])
+    assert code == EXIT_ERROR
+    assert "unknown validator kind" in capsys.readouterr().err
+
+
+def test_cli_reports_a_missing_wordlist(server: str, tmp_path, capsys) -> None:
+    code = main(["exposed", server, "--wordlist", str(tmp_path / "nope.txt"), "--delay", "0"])
+    assert code == EXIT_ERROR
+    assert "wordlist not found" in capsys.readouterr().err
 
 
 def test_cli_reports_exposed_paths(server: str, capsys) -> None:

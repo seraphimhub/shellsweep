@@ -197,6 +197,23 @@ def _add_exposed_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         help="load a custom path catalogue instead of the bundled one",
     )
     exposed.add_argument(
+        "--path",
+        dest="extra_paths",
+        action="append",
+        default=None,
+        metavar="PATH",
+        help="also check PATH, on top of the catalogue (repeatable)",
+    )
+    exposed.add_argument(
+        "--wordlist",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help=(
+            "also check every path in FILE, one per line, optionally followed by a validator kind"
+        ),
+    )
+    exposed.add_argument(
         "--timeout",
         type=float,
         default=10.0,
@@ -395,6 +412,8 @@ def run_exposed(args: argparse.Namespace) -> int:
             concurrency=args.concurrency,
             delay=args.delay,
             verify_tls=not args.insecure,
+            extra_paths=args.extra_paths or (),
+            wordlist_file=args.wordlist,
         )
     except (FileNotFoundError, ValueError) as exc:
         print(f"{PROG}: error: {exc}", file=sys.stderr)

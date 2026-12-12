@@ -13,6 +13,7 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from shellsweep.exposed.validators import (
+    AUTO_ORDER,
     CONFIRMED,
     LIKELY,
     MAX_EVIDENCE,
@@ -22,6 +23,7 @@ from shellsweep.exposed.validators import (
     _trim,
     validate_actuator,
     validate_adminer,
+    validate_auto,
     validate_aws_credentials,
     validate_docker_config,
     validate_ds_store,
@@ -71,6 +73,27 @@ WP_CONFIG = (
     "$table_prefix = 'wp_';\ndefine('AUTH_KEY', 'put your unique phrase here');\n"
 )
 PHP_CONFIG = "<?php\n$db = new mysqli(DB_HOST, DB_USER, DB_PASSWORD, DB_NAME);\n"
+
+
+def test_auto_kind_finds_the_strongest_match() -> None:
+    validation = validate_auto(text(ENV_BODY))
+    assert validation is not None
+    assert validation.confidence == CONFIRMED
+    assert "environment file" in validation.reason
+    key = validate_auto(text(PRIVATE_KEY))
+    assert key is not None
+    assert "private key" in key.reason
+
+
+def test_auto_kind_stays_silent_on_an_ordinary_page() -> None:
+    assert validate_auto(html(HTML)) is None
+    assert validate_auto(text("hello")) is None
+
+
+def test_auto_order_never_contains_itself() -> None:
+    """A recursion here would be an infinite loop on the first auto path."""
+    assert "auto" not in AUTO_ORDER
+    assert set(AUTO_ORDER) <= set(VALIDATORS)
 
 
 def test_validator_registry_covers_every_catalogue_kind() -> None:

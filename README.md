@@ -161,6 +161,8 @@ on by default.
 | Flag | Purpose |
 | --- | --- |
 | `--paths FILE` | Load a custom path catalogue; see `src/shellsweep/data/paths.yaml` for the format. |
+| `--path PATH` | Also check `PATH`, on top of the catalogue. Repeatable. |
+| `--wordlist FILE` | Also check every path in `FILE`, one per line. |
 | `--timeout SECONDS` | Per-request timeout (default 10). |
 | `--concurrency N` | Parallel requests (default 4). |
 | `--delay SECONDS` | Minimum gap between requests (default 0.2). |
@@ -172,6 +174,27 @@ on by default.
 A `confirmed` result counts as high, a `likely` result as medium, and a
 `possible` result as low, so `--fail-on high` makes CI fail only on confirmed
 exposures.
+
+#### Checking your own paths
+
+A wordlist adds paths without touching the bundled catalogue. One path per
+line, an optional validator kind as the second column, and `#` for a comment:
+
+```text
+.env.client
+backup-2024.zip zip
+admin/ listing
+```
+
+```bash
+shellsweep exposed https://example.com --wordlist my-paths.txt
+shellsweep exposed https://example.com --path .env.local --path .git/HEAD
+```
+
+A line with no kind gets `auto`, which runs every validator against the
+response and keeps the strongest match. The kind names are the keys in
+`src/shellsweep/data/paths.yaml`, and `--paths FILE` accepts the same names.
+Paths already in the catalogue are not requested twice.
 
 ### Updating rules without upgrading the tool
 

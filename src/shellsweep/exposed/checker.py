@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,9 @@ DEFAULT_TIMEOUT = 10.0
 DEFAULT_CONCURRENCY = 4
 DEFAULT_DELAY = 0.2
 DEFAULT_MAX_BYTES = 64 * 1024
+#: Kind used for paths that arrive without a validator, from ``--path`` or a
+#: wordlist line with no second column.
+EXTRA_KIND = "auto"
 
 
 @dataclass(frozen=True)
@@ -162,6 +166,64 @@ def load_catalogue(path: Path | str | None = None) -> list[PathSpec]:
             )
         )
     return catalogue
+
+
+def _spec_from_line(line: str) -> PathSpec | None:
+    """Parse one wordlist line: ``path`` or ``path kind``."""
+    text = line.strip()
+    if not text or text.startswith("#"):
+        return None
+    parts = text.split()
+    path = parts[0].lstrip("/")
+    kind = parts[1] if len(parts) > 1 else EXTRA_KIND
+    if not path:
+        raise ValueError("empty path")
+    if kind not in validators.VALIDATORS:
+        raise ValueError(f"unknown validator kind {kind!r}")
+    return PathSpec(path=path, kind=kind)
+
+
+def load_wordlist(path: Path | str) -> list[PathSpec]:
+    """Load extra paths from a wordlist file.
+
+    Each line is a path, optionally followed by a validator kind. Blank lines
+    and lines starting with ``#`` are skipped. Without a kind the line gets
+    ``auto``, which tries every validator and keeps the strongest result.
+
+    Raises:
+        FileNotFoundError: the file does not exist.
+        ValueError: a line names an unknown kind.
+    """
+    source = Path(path)
+    if not source.is_file():
+        raise FileNotFoundError(f"wordlist not found: {source}")
+    try:
+        text = source.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{source.name}: not valid UTF-8: {exc}") from exc
+
+    specs: list[PathSpec] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        try:
+            spec = _spec_from_line(line)
+        except ValueError as exc:
+            raise ValueError(f"{source.name}: line {number}: {exc}") from exc
+        if spec is not None:
+            specs.append(spec)
+    return specs
+
+
+def merge_specs(catalogue: Sequence[PathSpec], extras: Sequence[PathSpec]) -> list[PathSpec]:
+    """Append extras to the catalogue, keeping only the first of each path."""
+    merged: list[PathSpec] = []
+    seen: set[str] = set()
+    for spec in [*catalogue, *extras]:
+        key = spec.path.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(spec)
+    return merged
 
 
 def normalise_target(target: str) -> str:
@@ -332,8 +394,18 @@ def check_paths(
     delay: float = DEFAULT_DELAY,
     max_bytes: int = DEFAULT_MAX_BYTES,
     verify_tls: bool = True,
+    extra_paths: Sequence[str] = (),
+    wordlist_file: Path | str | None = None,
 ) -> ExposedReport:
     """Check every catalogue path on ``target``.
+
+    Args:
+        target: Base URL, with or without a scheme.
+        catalogue: Paths to check instead of the bundled set.
+        paths_file: Custom catalogue to load, used when ``catalogue`` is None.
+        extra_paths: Ad-hoc paths added on top of the catalogue; each one gets
+            the ``auto`` validator.
+        wordlist_file: File of extra paths, ``path`` or ``path kind`` per line.
 
     Raises:
         ValueError: the target or catalogue is invalid.
@@ -343,6 +415,14 @@ def check_paths(
     started = time.time()
     base = normalise_target(target)
     specs = catalogue if catalogue is not None else load_catalogue(paths_file)
+    extras = [
+        PathSpec(path=value.strip().lstrip("/"), kind=EXTRA_KIND)
+        for value in extra_paths
+        if value.strip()
+    ]
+    if wordlist_file is not None:
+        extras.extend(load_wordlist(wordlist_file))
+    specs = merge_specs(specs, extras)
     if not specs:
         raise ValueError("path catalogue is empty")
 
@@ -418,6 +498,7 @@ def check_paths(
 
 __all__ = [
     "CheckResult",
+    "EXTRA_KIND",
     "ExposedReport",
     "PathSpec",
     "RateLimiter",
@@ -425,5 +506,7 @@ __all__ = [
     "check_paths",
     "collapse_git_findings",
     "load_catalogue",
+    "load_wordlist",
+    "merge_specs",
     "normalise_target",
 ]

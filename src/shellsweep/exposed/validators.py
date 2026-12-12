@@ -499,6 +499,39 @@ def validate_listing(response: Response) -> Validation | None:
     return None
 
 
+#: Order the ``auto`` kind tries validators in. Strong artefacts come first,
+#: and ``auto`` itself is absent so the lookup cannot recurse.
+AUTO_ORDER: tuple[str, ...] = (
+    "private_key",
+    "aws_credentials",
+    "env",
+    "htpasswd",
+    "wp_config",
+    "php_config",
+    "package_auth",
+    "docker_config",
+    "git_head",
+    "git_config",
+    "git_log",
+    "svn_entries",
+    "ds_store",
+    "zip",
+    "tar_gz",
+    "sql_dump",
+    "phpinfo",
+    "server_status",
+    "actuator",
+    "metrics",
+    "php_log",
+    "shell_history",
+    "adminer",
+    "phpmyadmin",
+    "listing",
+)
+
+_CONFIDENCE_RANK = {CONFIRMED: 3, LIKELY: 2, POSSIBLE: 1}
+
+
 VALIDATORS: dict[str, Callable[[Response], Validation | None]] = {
     "actuator": validate_actuator,
     "aws_credentials": validate_aws_credentials,
@@ -528,7 +561,33 @@ VALIDATORS: dict[str, Callable[[Response], Validation | None]] = {
 }
 
 
+def validate_auto(response: Response) -> Validation | None:
+    """Try every validator and keep the strongest result.
+
+    This is what the ``auto`` catalogue kind uses, so a wordlist written
+    without a validator column still works. A ``confirmed`` hit returns at
+    once; a weaker hit is remembered in case nothing stronger appears.
+    """
+    best: Validation | None = None
+    for kind in AUTO_ORDER:
+        validation = VALIDATORS[kind](response)
+        if validation is None:
+            continue
+        if validation.confidence == CONFIRMED:
+            return validation
+        if (
+            best is None
+            or _CONFIDENCE_RANK[validation.confidence] > _CONFIDENCE_RANK[best.confidence]
+        ):
+            best = validation
+    return best
+
+
+VALIDATORS["auto"] = validate_auto
+
+
 __all__ = [
+    "AUTO_ORDER",
     "CONFIRMED",
     "LIKELY",
     "MAX_EVIDENCE",
@@ -536,4 +595,5 @@ __all__ = [
     "VALIDATORS",
     "Response",
     "Validation",
+    "validate_auto",
 ]

@@ -1,9 +1,21 @@
 """Public exposure checks: path catalogue, content validators, soft-404 detection."""
 
-from .checker import CheckResult, ExposedReport, PathSpec, check_paths, load_catalogue
-from .validators import Response, Validation
+from .checker import (
+    EXTRA_KIND,
+    CheckResult,
+    ExposedReport,
+    PathSpec,
+    check_paths,
+    load_catalogue,
+    load_wordlist,
+    merge_specs,
+)
+from .validators import AUTO_ORDER, VALIDATORS, Response, Validation
 
 __all__ = [
+    "AUTO_ORDER",
+    "EXTRA_KIND",
+    "VALIDATORS",
     "CheckResult",
     "ExposedReport",
     "PathSpec",
@@ -11,4 +23,6 @@ __all__ = [
     "Validation",
     "check_paths",
     "load_catalogue",
+    "load_wordlist",
+    "merge_specs",
 ]

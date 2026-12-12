@@ -164,9 +164,13 @@ control so a change can be reviewed and reverted.
 - `eval`, `assert`, `create_function`, `preg_replace` with `/e`
 - `system`, `exec`, `shell_exec`, `passthru`, `proc_open`, `popen`, `pcntl_exec`
 - Superglobals (`$_GET`, `$_POST`, `$_REQUEST`, `$_COOKIE`, `$_FILES`,
-  `getenv()`, `php://input`) flowing into an execution sink, directly or through
-  a variable
+  the request line in `$_SERVER`, `getenv('HTTP_*')`, `php://input`) flowing
+  into an execution sink, directly or through a variable
 - Dynamic dispatch through a runtime-built function name
+- Taint flow stops at a sanitizer: `intval()`, `escapeshellarg()`, a hash, or a
+  cast means the value cannot carry a command, and is not reported
+- Commented-out code and comments are ignored, so a docblock that quotes a
+  dangerous call does not score
 
 **Obfuscation**
 
@@ -235,10 +239,11 @@ rules:
     tags: [php, example]
 ```
 
-Rules are validated on load. Duplicate ids, unknown types, and invalid regular
-expressions fail with exit code 2 rather than being silently skipped. Keep
-weights conservative: a pattern that appears in ordinary frameworks should score
-low on its own.
+Rules are validated on load. Duplicate ids, unknown types, unknown flags,
+weights outside 0-100, `negate` on a non-path rule, non-numeric entropy fields,
+and invalid regular expressions fail with exit code 2 rather than being
+silently skipped. Keep weights conservative: a pattern that appears in ordinary
+frameworks should score low on its own.
 
 Entropy and path-glob rules are also supported (`type: entropy`, `type: path`).
 

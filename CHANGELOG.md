@@ -4,6 +4,19 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- **Rule files are parsed with libyaml when the wheel provides it.**
+  ``yaml.safe_load`` always uses the pure-Python loader, and the rule set is
+  parsed on every start. Loading the bundled rules on this machine dropped
+  from 0.41 s to 0.07 s; the Python fallback is unchanged on a host without
+  libyaml.
+- **Taint analysis returns early when the file has neither an input source nor
+  a sink.** It used to run a regex per line even when the whole file contained
+  neither, which is most templates. A 200-file corpus of small PHP files went
+  from 14.4 ms to 12.9 ms per file here; on a fast machine the share of rule
+  matching is smaller.
+
 ### Added
 
 - **The package ships a `py.typed` marker.** The annotations were already

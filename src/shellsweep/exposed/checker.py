@@ -19,9 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from .. import __version__
+from .._yaml import safe_load
 from . import soft404, validators
 
 DEFAULT_PATHS_FILE = Path(__file__).resolve().parent.parent / "data" / "paths.yaml"
@@ -136,7 +135,7 @@ def load_catalogue(path: Path | str | None = None) -> list[PathSpec]:
     if not source.is_file():
         raise FileNotFoundError(f"path catalogue not found: {source}")
 
-    document = yaml.safe_load(source.read_text(encoding="utf-8"))
+    document = safe_load(source.read_text(encoding="utf-8"))
     if not isinstance(document, dict):
         raise ValueError(f"{source.name}: top level must be a mapping")
     entries = document.get("paths")

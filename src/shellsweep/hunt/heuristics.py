@@ -293,6 +293,13 @@ def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
     This is deliberately shallow: it produces evidence, not a dataflow proof.
     """
     signals: list[Signal] = []
+    # Neither pass can fire when the text names no input source or no sink, and
+    # most templates name neither. One search over the file replaces a regex
+    # over every line in exactly the case where the answer is known already.
+    if _RE_INPUT.search(text) is None:
+        return []
+    if _RE_EXEC_SINK.search(text) is None and _RE_FILE_SINK.search(text) is None:
+        return []
     lines = text.splitlines()
     weights = {"exec": (40, 35), "file": (12, 10)}
 

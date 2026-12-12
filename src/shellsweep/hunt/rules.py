@@ -18,6 +18,8 @@ from typing import Any
 
 import yaml
 
+from .._yaml import safe_load
+
 DEFAULT_RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
 
 #: Rule kinds the engine knows how to evaluate. Each one has a matching
@@ -143,7 +145,7 @@ def load_rule_file(path: Path) -> list[Rule]:
         if path.suffix.lower() == ".json":
             document = json.loads(text)
         else:
-            document = yaml.safe_load(text)
+            document = safe_load(text)
     except (json.JSONDecodeError, yaml.YAMLError) as exc:
         raise RuleError(f"{path.name}: not a valid rule document: {exc}") from exc
 

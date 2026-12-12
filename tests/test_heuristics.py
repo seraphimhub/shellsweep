@@ -52,6 +52,17 @@ def test_taint_flow_not_reported_when_variable_never_reaches_sink() -> None:
     assert not h.detect_taint_flow(source)
 
 
+def test_taint_flow_returns_early_without_an_input_source() -> None:
+    """A file that never reads the request has no flow to trace."""
+    assert h.detect_taint_flow("<?php\nsystem('uptime');\n") == []
+
+
+def test_taint_flow_returns_early_without_a_sink() -> None:
+    """Reading input is ordinary; without a sink it is not a flow."""
+    source = "<?php\n$q = $_GET['q'];\necho htmlspecialchars($q);\n"
+    assert h.detect_taint_flow(source) == []
+
+
 def test_taint_flow_window_is_bounded() -> None:
     filler = "\n".join("echo 'noise';" for _ in range(30))
     source = f"<?php\n$c = $_GET['a'];\n{filler}\nsystem($c);\n"

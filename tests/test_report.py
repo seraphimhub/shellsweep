@@ -100,7 +100,11 @@ def test_sarif_document_matches_the_schema_shape() -> None:
     assert document["$schema"] == sarif.SARIF_SCHEMA
     run = document["runs"][0]
     assert run["tool"]["driver"]["name"] == "shellsweep"
-    assert run["originalUriBaseIds"]["ROOT"]["uri"] == "file:///srv/www"
+    # The root becomes a drive letter on Windows, so assert the shape of the
+    # URI rather than one exact string.
+    base = run["originalUriBaseIds"]["ROOT"]["uri"]
+    assert base.startswith("file:///")
+    assert base.endswith("/srv/www")
 
 
 def test_sarif_encodes_a_path_with_a_space() -> None:
@@ -142,6 +146,18 @@ def test_sarif_base_uri_is_absolute_for_a_relative_root() -> None:
     relative = sarif.build([make_finding()], root="wp-content")
     nested = relative["runs"][0]["originalUriBaseIds"]["ROOT"]["uri"]
     assert nested == (pathlib.Path.cwd() / "wp-content").as_uri()
+
+
+def test_sarif_base_uri_is_absolute_for_a_missing_relative_root() -> None:
+    """``Path.resolve`` can return a relative path on Windows 3.9.
+
+    It happens when neither the path nor its parent exists, and ``as_uri``
+    raises on the result. ``abspath`` runs first now, so the URI is always
+    absolute whatever the interpreter does with a path it cannot find.
+    """
+    uri = sarif._file_uri("does-not-exist/wp-content")
+    assert uri.startswith("file:///")
+    assert "wp-content" in uri
 
 
 def test_sarif_maps_severity_to_level() -> None:

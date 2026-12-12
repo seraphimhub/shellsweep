@@ -33,6 +33,10 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Fixed
 
+- **The SARIF base URI is absolute even when the root does not exist.**
+  ``Path.resolve`` on Windows with Python 3.9 returns a relative path
+  unchanged if neither it nor its parent exists, and ``as_uri`` then raises.
+  ``os.path.abspath`` runs first. Windows CI found this.
 - **Relative paths use forward slashes on every platform.** Findings came from
   ``os.path.relpath`` with the host separator, so a run on Windows wrote
   ``wp-content\\uploads\\x.php`` into JSON, SARIF, and baselines, and a

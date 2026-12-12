@@ -14,6 +14,7 @@ Severity mapping to SARIF levels:
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import urllib.parse
 from collections.abc import Sequence
@@ -121,8 +122,14 @@ def _file_uri(path: str) -> str:
     resolved against the working directory and percent-encoded before it can be
     put there. Emitting ``file://.`` instead produces a document that GitHub
     code scanning rejects without saying why.
+
+    ``abspath`` runs first because ``Path.resolve`` on Windows with Python 3.9
+    returns a relative path unchanged when neither it nor its parent exists,
+    and ``as_uri`` then raises. The root exists in a CLI run, but this function
+    is also called with roots a caller is about to create.
     """
-    return pathlib.Path(path).resolve().as_uri()
+    absolute = pathlib.Path(os.path.abspath(path))
+    return absolute.resolve().as_uri()
 
 
 def dumps(document: dict[str, Any]) -> str:

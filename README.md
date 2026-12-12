@@ -7,7 +7,8 @@ operators.
 
 - **`hunt`** walks a local web root and scores every file for web shell
   indicators: dangerous calls, user input flowing into them, obfuscation,
-  unexpected locations, disguised filenames, and polyglot media.
+  unexpected locations, disguised filenames, and polyglot media. It covers PHP
+  as well as JSP, ASP/ASPX, and CGI.
 - **`exposed`** requests a catalogue of sensitive paths on a domain and checks
   the response body, not just the status code.
 
@@ -20,7 +21,7 @@ It is read-only. `hunt` never deletes, quarantines, or rewrites a file, and
 
 ## Why another scanner
 
-Small sites get compromised through an uploaded PHP file with an innocent name,
+Small sites get compromised through an uploaded script with an innocent name,
 not through a sophisticated zero-day. The usual advice is "run a big malware
 scanner", which is often too heavy for a 1 GB VPS or a shared hosting account.
 `shellsweep` is a single Python package with one dependency (PyYAML), starts in
@@ -205,6 +206,10 @@ control so a change can be reviewed and reverted.
 - A JSP or ASPX file inside `uploads/` and similar directories counts as
   executable code, the same as PHP
 
+Files ending in `.jsp`, `.jspx`, `.asp`, `.aspx`, `.cgi`, `.pl`, and `.sh`
+are scanned by default, next to the PHP set. Use `--list-rules` to see the ids
+of the JSP, ASP, and CGI rules.
+
 **Signatures**
 
 - Known shell panel markers (c99, r57, b374k, WSO, and others)
@@ -232,6 +237,10 @@ One rule counts once per file, no matter how many times it matches. A single
 `system()` call is a hint; a superglobal flowing into it, inside an upload
 directory, with a disguised filename, is a conviction. The report always lists
 the reasons so you can see which combination produced the score.
+
+A commented-out call adds no weight, and neither does request data that passes
+through `intval()`, `escapeshellarg()`, `basename()`, a hash, or a cast. Those
+values cannot carry a command, so the pair is not reported.
 
 ## Adding a rule
 
@@ -279,6 +288,10 @@ Measured on a local corpus, not a guarantee:
 | Public PHP web shell collections | 2035 | 906 | 787 | 615 |
 | WordPress 6.8.2 core + bundled Akismet | 2912 | 8 | 1 | 0 |
 
+These counts come from a run with the PHP rules only. The JSP, ASPX, and CGI
+rules, the comment handling, and the sanitizer check are newer and were not
+part of that measurement.
+
 On the clean tree that is 8 files (0.3%) reaching medium and none reaching
 high, which is the point of the scoring model: WordPress core, the libraries it
 bundles, and a bundled plugin all stay under the level that would wake someone
@@ -316,6 +329,11 @@ look-alikes that trigger the same rules without being executable.
 - Rules are tuned against a clean WordPress tree, which costs recall at the
   margin: of the 2035 samples, 12 files reported at ≥25 by an earlier build
   now score below it (one of them used to reach ≥40).
+- JSP, ASPX, and CGI checks match within one line. A request read on one line
+  and a process call on the next are caught only when both rules fire on their
+  own, and their weights add up.
+- Comments are ignored in PHP files only. A shell signature quoted in a JSP or
+  ASP comment is still scored.
 - Symlinks are skipped by default to avoid loops; `--follow-symlinks` opts in.
 - Files over 2 MiB are skipped unless `--max-size` raises the limit.
 

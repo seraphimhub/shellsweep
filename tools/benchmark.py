@@ -23,6 +23,12 @@ its family. A file that only the scanner's dangerous-call heuristic calls a
 shell is still measured, but in its own bucket, so the circular part of recall
 is visible.
 
+One label rule is applied to every sample before any score is computed: a file
+whose first bytes are an image or archive signature and that holds no complete
+code block for its language is not a shell. A picture in a shell collection is
+still a picture. The rule reads bytes only, so it cannot favour a file the
+scanner happens to catch.
+
 Nothing here executes a sample. Files are read as bytes and decoded with
 errors replaced; the scan itself only ever reads.
 
@@ -256,6 +262,7 @@ class CorpusStats:
     """File accounting for one corpus, before and after deduplication."""
 
     repo_counts: dict[str, dict[str, int]] = field(default_factory=dict)
+    rejected_labels: list[dict[str, str]] = field(default_factory=list)
 
     def bump(self, repo: str, field_name: str, amount: int = 1) -> None:
         entry = self.repo_counts.setdefault(repo, {"seen": 0, "kept": 0, "duplicate": 0})
@@ -278,6 +285,67 @@ def load_text(path: Path) -> str:
     except OSError:
         return ""
     return raw[:MAX_BYTES].decode("utf-8", errors="replace")
+
+
+#: Container signatures that cannot start a server-side code block on their own.
+_CONTAINER_MAGIC: tuple[tuple[bytes, str], ...] = (
+    (b"\xff\xd8\xff", "jpeg"),
+    (b"\x89PNG\r\n\x1a\n", "png"),
+    (b"GIF87a", "gif"),
+    (b"GIF89a", "gif"),
+    (b"BM", "bmp"),
+    (b"II*\x00", "tiff"),
+    (b"MM\x00*", "tiff"),
+    (b"PK\x03\x04", "zip"),
+    (b"Rar!\x1a\x07", "rar"),
+    (b"7z\xbc\xaf'\x1c", "7z"),
+    (b"\x1f\x8b", "gzip"),
+    (b"BZh", "bz2"),
+    (b"\xfd7zXZ\x00", "xz"),
+)
+
+_COMPLETE_BLOCK: dict[str, re.Pattern[bytes]] = {
+    "php": re.compile(rb"(?is)<\?php.*?\?>"),
+    "asp": re.compile(rb"(?is)<%.*?%>"),
+    "aspx": re.compile(rb"(?is)<%.*?%>"),
+    "jsp": re.compile(rb"(?is)<%.*?%>"),
+    "cfm": re.compile(rb"(?is)<cf.*?>"),
+}
+
+
+def container_kind(path: Path) -> str | None:
+    """Return the image or archive type the file starts with, if any."""
+    try:
+        with path.open("rb") as handle:
+            head = handle.read(16)
+    except OSError:
+        return None
+    if head.startswith(b"RIFF") and head[8:12] == b"WEBP":
+        return "webp"
+    for magic, kind in _CONTAINER_MAGIC:
+        if head.startswith(magic):
+            return kind
+    return None
+
+
+def is_plausible_shell(path: Path, language: str) -> bool:
+    """Apply the outcome-blind label rule to one file.
+
+    An image or archive is a shell only when a complete code block for its
+    language follows the header. The rule uses bytes and the declared language
+    only, never a score, so the same file is kept or dropped in every run.
+    """
+    kind = container_kind(path)
+    if kind is None:
+        return True
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return True
+    pattern = _COMPLETE_BLOCK.get(language)
+    if pattern is None:
+        return data.startswith(b"#!")
+    return pattern.search(data) is not None
 
 
 def detect_language(relative: str, text: str, subgroup: str) -> str:
@@ -346,12 +414,18 @@ def looks_like_code(text: str, language: str, polyglot: bool = False) -> bool:
 
 
 def is_scannable(path: Path) -> bool:
-    """Return True when the walker would read a file of this name."""
+    """Return True when the walker would read a file of this name.
+
+    An unknown suffix is not a rejection: the walker sniffs the first bytes for
+    a PHP open tag or a shebang, so an extensionless shell is scanned.
+    """
     name = path.name.lower()
     if name in NOISE_NAMES:
         return False
     suffix = Walker._suffix(name)
-    return suffix in DEFAULT_EXTENSIONS or suffix in BINARY_EXTENSIONS
+    if suffix in DEFAULT_EXTENSIONS or suffix in BINARY_EXTENSIONS:
+        return True
+    return Walker._sniff(str(path)) is not None
 
 
 def _subgroup(relative: str) -> str:
@@ -394,6 +468,19 @@ def collect_shells(roots: list[Path]) -> tuple[list[Sample], Counter[str], Corpu
                 continue
             if not looks_like_code(text, language, suffix in POLYGLOT_SUFFIXES):
                 dropped["not code"] += 1
+                continue
+            if not is_plausible_shell(path, language):
+                kind = container_kind(path) or "container"
+                dropped["container without a code block"] += 1
+                stats.rejected_labels.append(
+                    {
+                        "repo": repo,
+                        "relative": relative,
+                        "magic": kind,
+                        "language": language,
+                        "reason": f"{kind} header without a complete {language} code block",
+                    }
+                )
                 continue
             marker = detect_family(relative, text)
             if marker is not None:
@@ -527,6 +614,10 @@ def score_samples(samples: list[Sample], ruleset: RuleSet) -> dict[str, tuple[in
             continue
         suffix = Walker._suffix(sample.path.name.lower())
         binary = suffix in BINARY_EXTENSIONS
+        if suffix not in DEFAULT_EXTENSIONS and not binary:
+            sniffed = Walker._sniff(str(sample.path))
+            if sniffed is not None:
+                suffix = sniffed
         try:
             size = sample.path.stat().st_size
         except OSError:
@@ -671,6 +762,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
             "groups": group_sizes(main_shells),
             "unscannable": [s.relative for s in shells if not s.scannable][:50],
             "dropped": dict(shells_dropped.most_common()),
+            "rejected_labels": shell_stats.rejected_labels,
             "per_repo": shell_stats.repo_counts,
         },
         "clean": {
@@ -743,7 +835,12 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         _log("checking the WordPress tree against the published core checksums")
         document["wordpress"] = wordpress_checks(Path(args.wordpress).resolve(), clean)
     if args.manifest:
-        write_manifest(document, shells + clean, Path(args.manifest))
+        write_manifest(
+            document,
+            shells + clean,
+            Path(args.manifest),
+            shell_stats.rejected_labels,
+        )
         _log(f"corpus manifest written to {args.manifest}")
     return document
 
@@ -849,7 +946,12 @@ def wordpress_checks(wp_root: Path, clean: list[Sample]) -> dict[str, object]:
     }
 
 
-def write_manifest(document: dict[str, object], samples: list[Sample], path: Path) -> None:
+def write_manifest(
+    document: dict[str, object],
+    samples: list[Sample],
+    path: Path,
+    rejected_labels: list[dict[str, str]] | None = None,
+) -> None:
     """Write the corpus provenance manifest. It never contains file bytes."""
     samples_doc = [
         {
@@ -873,6 +975,7 @@ def write_manifest(document: dict[str, object], samples: list[Sample], path: Pat
         "dev_fraction": document["dev_fraction"],
         "sources": CORPUS_SOURCES,
         "samples": samples_doc,
+        "rejected_labels": rejected_labels or [],
     }
     path.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
@@ -904,6 +1007,7 @@ def print_report(document: dict[str, object]) -> None:
     print(f"  languages: {shells['languages']}")
     print(f"  groups: {shells['groups']}")
     print(f"  dropped: {shells['dropped']}")
+    print(f"  rejected labels: {len(shells['rejected_labels'])}")
     print(f"  per repo (seen/kept/dedup): {shells['per_repo']}")
     print(f"clean corpus: {clean['files']} files in {len(clean['projects'])} projects")
     print(f"  projects: {clean['projects']}")

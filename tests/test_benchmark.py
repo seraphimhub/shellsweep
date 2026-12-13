@@ -117,6 +117,71 @@ def test_collect_shells_marks_only_named_families_as_independent(tmp_path: Path)
     assert by_repo["repo-b"].label_source == "collection"
 
 
+def test_is_scannable_sniffs_an_extensionless_php_file(tmp_path: Path) -> None:
+    shell = tmp_path / "mini_b374k"
+    shell.write_bytes(SHELL.encode())
+    prose = tmp_path / "notes"
+    prose.write_text("plain prose", encoding="utf-8")
+
+    assert benchmark.is_scannable(shell)
+    assert not benchmark.is_scannable(prose)
+
+
+def test_is_plausible_shell_rejects_images_without_a_code_block(tmp_path: Path) -> None:
+    jpeg = tmp_path / "r57.jpg"
+    jpeg.write_bytes(b"\xff\xd8\xff<?php system($_GET['c']);")
+    assert not benchmark.is_plausible_shell(jpeg, "php")
+
+    gif_asp = tmp_path / "shell.asp"
+    gif_asp.write_bytes(b'GIF89a\n<%eval request("ice")%>')
+    assert benchmark.is_plausible_shell(gif_asp, "asp")
+
+    png_php = tmp_path / "logo.png"
+    png_php.write_bytes(b"\x89PNG\r\n\x1a\n<?php echo 1; ?>")
+    assert benchmark.is_plausible_shell(png_php, "php")
+
+
+def test_collect_shells_drops_a_container_without_a_code_block(tmp_path: Path) -> None:
+    root = tmp_path / "repo-a"
+    folder = root / "php"
+    folder.mkdir(parents=True)
+    (folder / "r57.jpg").write_bytes(b"\xff\xd8\xff<?php system($_GET['c']);")
+    (folder / "shell.php").write_text(SHELL, encoding="utf-8")
+
+    samples, dropped, stats = benchmark.collect_shells([root])
+
+    assert [sample.relative for sample in samples] == ["php/shell.php"]
+    assert dropped["container without a code block"] == 1
+    assert stats.rejected_labels == [
+        {
+            "repo": "repo-a",
+            "relative": "php/r57.jpg",
+            "magic": "jpeg",
+            "language": "php",
+            "reason": "jpeg header without a complete php code block",
+        }
+    ]
+
+
+def test_score_samples_scans_an_extensionless_php_file(tmp_path: Path) -> None:
+    shell = tmp_path / "mini_b374k"
+    shell.write_bytes(b"<?php eval($_POST['x']); ?>")
+    sample = benchmark.Sample(
+        path=shell,
+        relative="php/mini_b374k",
+        key="repo-a/php/mini_b374k",
+        repo="repo-a",
+        group="repo-a/php",
+        digest="0" * 64,
+        size=shell.stat().st_size,
+        scannable=benchmark.is_scannable(shell),
+    )
+
+    scores = benchmark.score_samples([sample], benchmark.RuleSet.from_directory())
+
+    assert scores[sample.key][0] >= benchmark.THRESHOLD_MEDIUM
+
+
 def test_collect_clean_groups_by_project_and_drops_duplicates(tmp_path: Path) -> None:
     first = tmp_path / "wordpress-6.8.2"
     second = tmp_path / "other-project"

@@ -2,11 +2,12 @@
 
 ## Supported versions
 
-Only the latest release receives fixes.
+Only the latest release line receives fixes.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.1.x   | yes       |
+| 0.2.x   | yes       |
+| 0.1.x   | no        |
 
 ## Reporting a vulnerability
 

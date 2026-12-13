@@ -4,6 +4,12 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
+Two detection gaps closed. The ordinary uploaded shell now reaches HIGH on its
+content alone, so `--fail-on high` catches it, and a shell whose filename has no
+extension or an unknown one is read instead of skipped.
+
 ### Added
 
 - A file with no extension, or with one the scanner does not know, is now read

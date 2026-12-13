@@ -292,6 +292,9 @@ control so a change can be reviewed and reverted.
 
 **File context**
 
+- A file with no extension, or with an extension the scanner does not know,
+  whose first 512 bytes hold `<?php`, `<?=`, or a `#!` line. A shell uploaded
+  as `shell` is invisible to an extension filter, so the header is checked.
 - Executable code inside `uploads/`, `cache/`, `images/`, `tmp/`, and similar
   directories
 - Disguised names: `logo.php.gif`, `shell.php.bak`, hidden dotfiles
@@ -477,6 +480,9 @@ look-alikes that trigger the same rules without being executable.
   ASP comment is still scored.
 - Symlinks are skipped by default to avoid loops; `--follow-symlinks` opts in.
 - Files over 2 MiB are skipped unless `--max-size` raises the limit.
+- A file with no known extension is judged by its first 512 bytes. A shell that
+  puts its open tag past that window is skipped. An explicit `--ext` list turns
+  this header check off, because the flag asks for exactly those types.
 
 If a finding is real, preserve evidence before deleting anything: a compromised
 site often has more than one entry point.

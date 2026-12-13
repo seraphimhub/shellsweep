@@ -4,6 +4,13 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- A file with no extension, or with one the scanner does not know, is now read
+  when its first 512 bytes hold `<?php`, `<?=`, or a `#!` line. A shell uploaded
+  as `shell` used to be skipped as an unknown type and never scanned. An
+  explicit `--ext` list still means exactly those types.
+
 ### Changed
 
 - A request value that reaches an execution function directly now counts as

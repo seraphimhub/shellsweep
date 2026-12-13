@@ -554,10 +554,13 @@ def scan(
     if extensions is not None:
         walker_kwargs["extensions"] = extensions
         # An explicit extension list means the caller wants exactly those
-        # types. Quietly reading every image anyway would contradict the flag.
+        # types. Quietly reading every image anyway, or peeking at files with
+        # other extensions to see whether they hold code, would contradict the
+        # flag.
         walker_kwargs["sniff_binaries"] = sniff_binaries and bool(
             extensions & set(BINARY_EXTENSIONS)
         )
+        walker_kwargs["sniff_unknown"] = False
     else:
         walker_kwargs["sniff_binaries"] = sniff_binaries
     if excludes is not None:

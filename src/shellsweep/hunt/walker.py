@@ -171,6 +171,12 @@ BINARY_EXTENSIONS = frozenset(
 #: 200 MB error log into memory.
 DEFAULT_MAX_BYTES = 2 * 1024 * 1024
 
+#: Bytes read from a file whose extension tells us nothing. A PHP open tag or a
+#: ``#!`` line sits at the top of the file, so one small read decides whether
+#: the file is code. Nothing more is read here; a large asset that turns out to
+#: be code is then handled by the normal size limit.
+SNIFF_BYTES = 512
+
 
 @dataclass
 class WalkStats:
@@ -227,6 +233,9 @@ class Walker:
             what prevents symlink loops).
         sniff_binaries: Also emit media and archive files so the scanner can
             inspect their headers for embedded PHP.
+        sniff_unknown: Read the first block of a file whose extension is not
+            in ``extensions`` and scan it when it holds PHP or starts with a
+            shebang. A shell uploaded as ``shell`` has no extension at all.
         stats: Populated as the walk proceeds.
     """
 
@@ -236,6 +245,7 @@ class Walker:
     max_bytes: int = DEFAULT_MAX_BYTES
     follow_symlinks: bool = False
     sniff_binaries: bool = True
+    sniff_unknown: bool = True
     stats: WalkStats = field(default_factory=WalkStats)
 
     def walk(self) -> Iterator[FileEntry]:
@@ -289,13 +299,18 @@ class Walker:
 
             suffix = self._suffix(lower_name)
             is_binary = suffix in BINARY_EXTENSIONS
+            needs_sniff = False
             if (
                 self.extensions
                 and suffix not in self.extensions
                 and not (self.sniff_binaries and is_binary)
             ):
-                self.stats.skipped_type += 1
-                continue
+                # The size check comes first, so an oversized file is never
+                # opened just to look at its first block.
+                if not (self.sniff_unknown and not is_binary):
+                    self.stats.skipped_type += 1
+                    continue
+                needs_sniff = True
 
             try:
                 stat = entry.stat(follow_symlinks=self.follow_symlinks)
@@ -309,6 +324,13 @@ class Walker:
             if stat.st_size == 0:
                 self.stats.skipped_type += 1
                 continue
+
+            if needs_sniff:
+                sniffed = self._sniff(entry.path)
+                if sniffed is None:
+                    self.stats.skipped_type += 1
+                    continue
+                suffix = sniffed
 
             self.stats.scanned += 1
             yield FileEntry(
@@ -324,6 +346,26 @@ class Walker:
                 is_symlink=is_symlink,
                 binary=is_binary,
             )
+
+    @staticmethod
+    def _sniff(path: str) -> str | None:
+        """Return the scan suffix for an unknown file, or None when it is not code.
+
+        Only the first :data:`SNIFF_BYTES` are read. ``#!`` must start the file,
+        because that is the only place an interpreter looks for it; ``<?php``
+        and ``<?=`` count anywhere in that window.
+        """
+        try:
+            with Path(path).open("rb") as handle:
+                head = handle.read(SNIFF_BYTES)
+        except OSError:
+            return None
+        if head.startswith(b"#!"):
+            return "sh"
+        lowered = head.lower()
+        if b"<?php" in lowered or b"<?=" in lowered:
+            return "php"
+        return None
 
     @staticmethod
     def _suffix(lower_name: str) -> str:
@@ -349,6 +391,7 @@ __all__ = [
     "DEFAULT_MAX_BYTES",
     "FileEntry",
     "NOISE_NAMES",
+    "SNIFF_BYTES",
     "WalkStats",
     "Walker",
 ]

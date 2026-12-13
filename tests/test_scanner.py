@@ -144,6 +144,74 @@ def test_scan_json_includes_unreadable_paths() -> None:
     assert result.as_dict()["errors"] == ["unreadable: locked.php"]
 
 
+def test_a_file_without_an_extension_is_scanned_when_it_holds_php(
+    make_tree, ruleset: RuleSet
+) -> None:
+    """A shell uploaded as ``shell`` must not be invisible to the type filter."""
+    root = make_tree({"shell": "<?php system($_GET['c']); ?>\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert [finding.path for finding in result.findings] == ["shell"]
+    assert result.stats.scanned == 1
+
+
+def test_a_file_with_an_unknown_extension_is_scanned_when_it_holds_php(
+    make_tree, ruleset: RuleSet
+) -> None:
+    root = make_tree({"payload.weird": "<?php eval($_POST['c']); ?>\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert [finding.path for finding in result.findings] == ["payload.weird"]
+
+
+def test_a_shebang_makes_an_extensionless_file_scannable(make_tree, ruleset: RuleSet) -> None:
+    root = make_tree({"runme": "#!/bin/sh\necho hello\n"})
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert result.stats.scanned == 1
+    assert result.stats.skipped_type == 0
+
+
+def test_a_file_that_only_looks_like_code_is_still_skipped(make_tree, ruleset: RuleSet) -> None:
+    """Innocent files with no extension stay out of the scan and the counters."""
+    root = make_tree(
+        {
+            "LICENSE": "MIT License\n\nPermission is hereby granted.\n",
+            "Makefile": "all:\n\techo hi\n",
+            "notes.weird": "plain notes\n",
+            "app.js": "var x = 1;\n",
+        }
+    )
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert result.findings == []
+    assert result.stats.scanned == 1
+    assert result.stats.skipped_type == 3
+
+
+def test_an_explicit_extension_list_does_not_sniff_unknown_files(
+    make_tree, ruleset: RuleSet
+) -> None:
+    """``--ext`` asks for exactly those types, so nothing else is read."""
+    root = make_tree(
+        {
+            "shell": "<?php system($_GET['c']); ?>\n",
+            "plain.php": "<?php echo 'ok';\n",
+        }
+    )
+    result = scan(root, ruleset=ruleset, min_score=1, extensions=frozenset({"php"}))
+    assert result.findings == []
+    assert result.stats.skipped_type == 1
+
+
+def test_media_and_text_files_with_php_are_still_reported(make_tree, ruleset: RuleSet) -> None:
+    """The extension filter already covers a renamed shell; keep it that way."""
+    root = make_tree(
+        {
+            "fake.jpg": "<?php system($_GET['c']); ?>\n",
+            "page.txt": "<?php eval($_POST['c']); ?>\n",
+        }
+    )
+    result = scan(root, ruleset=ruleset, min_score=1)
+    assert {finding.path for finding in result.findings} == {"fake.jpg", "page.txt"}
+
+
 def test_a_one_line_shell_reaches_high_without_context(make_tree, ruleset: RuleSet) -> None:
     """The canonical upload shell must fail ``--fail-on high`` on content alone.
 

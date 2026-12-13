@@ -4,6 +4,32 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ## [Unreleased]
 
+A pass over five false positives found on a clean tree. Each one stays
+reported when the file really is a shell.
+
+### Fixed
+
+- **A request superglobal named in prose is no longer a finding.** The
+  `shell.php_in_static_file` rule matched `$_GET[...]` on its own, so a readme,
+  a changelog, or a security note in a `.txt` or `.js` file reached medium with
+  no PHP in it. The pattern now needs a PHP open tag in front of the read; a
+  payload renamed to `.txt` carries one and is still reported.
+- **A stock WordPress `.htaccess` is not a rewrite hijack.** The rule matched
+  the front controller every WordPress site ships (`RewriteRule . /index.php
+  [L]`). A rewrite whose target is `index.php` is now ignored, while one that
+  serves an image as code still counts.
+- **An inline base64 asset is not a high-entropy blob.** A stylesheet that
+  carries a sprite as `data:image/png;base64,...` drove the entropy check. The
+  check now skips the payload of a data URI; a bare encoded string still fires.
+- **A TCP client is not a reverse shell.** The reverse-connect rule matched
+  `socket.socket(...)` next to `connect()` on its own, so any Python file that
+  opened a connection reached medium. The socket now has to hand off to a shell
+  (`dup2`, `subprocess`, `pty.spawn`, or `/bin/sh`). The rule still fires on the
+  usual Python backdoor.
+- **Release notes that quote a decoder call are prose.** The static-file rule
+  matched `eval(base64_decode(...))` on its own. It now needs a PHP open tag in
+  front, the same as the superglobal pattern.
+
 ## [0.2.1] - 2026-12-13
 
 Two detection gaps closed. The ordinary uploaded shell now reaches HIGH on its

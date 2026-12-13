@@ -181,6 +181,17 @@ _RE_VALIDATING_FILTER = re.compile(r"FILTER_(?:VALIDATE|SANITIZE)_[A-Z_]+")
 # packed or encoded payload blob sitting in a source file.
 _RE_LONG_TOKEN = re.compile(r"[A-Za-z0-9+/=_\-]{40,}")
 
+
+def is_data_uri_payload(text: str, start: int) -> bool:
+    """Return True when the long token at ``start`` is a data-URI payload.
+
+    ``url(data:image/png;base64,...)`` in a stylesheet, or an inline SVG logo
+    in a page, is an asset. Its bytes are high entropy by nature and it cannot
+    execute, so it is not a hidden payload.
+    """
+    return text[max(0, start - 7) : start].lower().endswith("base64,")
+
+
 # chr(104).chr(101)... and "\x68\x65\x6c\x6c\x6f" style payloads.
 _RE_CHR_CHAIN = re.compile(r"(?:chr\s*\(\s*\d+\s*\)\s*[.·]?\s*){4,}", re.IGNORECASE)
 _RE_HEX_ESCAPES = re.compile(r"(?:\\x[0-9a-fA-F]{2}){8,}")
@@ -804,18 +815,32 @@ def detect_obfuscation(text: str) -> list[Signal]:
 
 
 def detect_high_entropy(text: str, threshold: float = 5.4, min_length: int = 120) -> list[Signal]:
-    """Flag a long, high-entropy token - the signature of an embedded blob."""
-    score, token = max_token_entropy(text, min_length=min_length)
-    if score < threshold or not token:
+    """Flag a long, high-entropy token - the signature of an embedded blob.
+
+    The payload of a data URI is skipped: a stylesheet or a page that carries
+    an inline image is an asset, and flagging every one of them would bury the
+    real blobs. A bare payload string has no such prefix and still fires.
+    """
+    best = 0.0
+    best_token = ""
+    best_start = 0
+    for match in _RE_LONG_TOKEN.finditer(text):
+        token = match.group(0)
+        if len(token) < min_length or is_data_uri_payload(text, match.start()):
+            continue
+        score = shannon_entropy(token)
+        if score > best:
+            best, best_token, best_start = score, token, match.start()
+    if best < threshold or not best_token:
         return []
-    line_no = _line_of(text, text.find(token))
+    line_no = _line_of(text, best_start)
     return [
         Signal(
             rule_id="heuristic.high_entropy_blob",
-            description=f"high-entropy blob ({score:.2f} bits/char, {len(token)} chars)",
+            description=f"high-entropy blob ({best:.2f} bits/char, {len(best_token)} chars)",
             weight=15,
             line=line_no,
-            excerpt=_excerpt(token),
+            excerpt=_excerpt(best_token),
         )
     ]
 

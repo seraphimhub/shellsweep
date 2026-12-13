@@ -288,7 +288,8 @@ control so a change can be reviewed and reverted.
 - Decoded payload handed straight to `eval`
 - `chr()` chains, long `\x` escape runs, concatenated encoded fragments
 - Variable variables (`$$name`), multiple decoders in one file
-- High-entropy blobs in long tokens
+- High-entropy blobs in long tokens. The base64 payload of a `data:` URI is
+  an inline asset, not a blob, and is skipped
 
 **File context**
 
@@ -328,8 +329,12 @@ of the JSP, ASP, and CGI rules.
 **Signatures**
 
 - Known shell panel markers (c99, r57, b374k, WSO, and others)
-- File-manager controls, login bypass, reverse-connect primitives
-- `.htaccess`/`.user.ini` directives that execute images as PHP
+- File-manager controls, login bypass, and a reverse-connect primitive: an
+  outbound socket that hands the connection to a shell. A plain TCP client does
+  not count.
+- `.htaccess`/`.user.ini` directives that execute images as PHP, and a rewrite
+  that funnels traffic to a disguised target (the stock WordPress front
+  controller is not reported)
 - Crypto miners and spam relay code
 
 **WordPress core (opt-in)**

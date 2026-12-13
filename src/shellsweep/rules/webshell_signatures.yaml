@@ -81,7 +81,7 @@ rules:
       - '/dev/tcp/'
       - 'bash\s+-i\s*[>&]'
       - 'nc\s+-e\s+/bin/(ba)?sh'
-      - 'socket\.socket\([^)]*\)[^;]{0,80}(connect|SOCK_STREAM)'
+      - '(?s)socket\.socket\([^)]*\)[\s\S]{0,300}?(?:dup2|pty\.spawn|subprocess|os\.system|/bin/(?:ba)?sh|shell=True)'
     tags: [backdoor, reverse-shell]
 
   - id: shell.crypto_miner
@@ -123,14 +123,18 @@ rules:
       - 'php_value\s+(allow_url_include|disable_functions)\b'
     tags: [htaccess, rce]
 
+  # WordPress ships a front controller: ``RewriteRule . /index.php [L]`` sends
+  # every unmatched request to index.php. That is a healthy site, not a hijack,
+  # so the rewrite target must not be index.php itself. A redirect to an image
+  # served as code is still reported.
   - id: shell.htaccess_rewrite_hijack
-    description: rewrite rule funnelling all traffic to one file
+    description: rewrite rule funnelling traffic to a disguised target
     type: regex
     weight: 20
     flags: i
     file_types: [htaccess, conf, cfg, ini]
     patterns:
-      - 'RewriteRule\s+\^?\.?\*?\s+\S*\.(php|jpg|png|gif)\s*\[?[A-Z,]*\]?'
+      - 'RewriteRule\s+\^?\.?\*?\s+(?!(?:[^\s]*/)?index\.php(?![A-Za-z0-9_]))\S*\.(php|jpg|png|gif)\s*\[?[A-Z,]*\]?'
       - 'Rewrite(Cond|Rule)[^;\n]{0,120}(eval|base64|\$_GET|\$_POST)'
     tags: [htaccess, backdoor]
 
@@ -160,8 +164,13 @@ rules:
       # The tag is escaped on purpose: a bare ``<?`` would be read as an
       # optional literal ``<`` followed by anything and match ordinary markup.
       - '(?m)^[ \t]*<\?php'
-      - '\$_(GET|POST|REQUEST|COOKIE)\s*\['
-      - 'eval\s*\(\s*(base64_decode|gzinflate)\s*\('
+      # A request superglobal on its own is prose: a changelog or a security
+      # note that writes ``$_GET['x']`` in a sentence is not code, and matching
+      # it put text files at medium. The read has to sit behind a PHP open tag
+      # on the same line, which is what a payload renamed to ``.txt`` looks
+      # like, while a mention in a document does not carry one.
+      - '<\?(?:php|=|\s)[^\n]{0,400}?\$_(?:GET|POST|REQUEST|COOKIE)\s*\['
+      - '<\?(?:php|=|\s)[^\n]{0,400}?eval\s*\(\s*(?:base64_decode|gzinflate)\s*\('
     tags: [hidden-php]
 
   - id: shell.suspicious_eval_call

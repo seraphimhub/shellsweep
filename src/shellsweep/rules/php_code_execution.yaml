@@ -40,10 +40,14 @@ rules:
       - '\bassert\s*\('
     tags: [php, rce]
 
+  # A superglobal inside an execution call is the whole shell: there is no
+  # legitimate handler that runs a request value as code or command. The weight
+  # is 60 so this construct alone crosses HIGH, which is what ``--fail-on high``
+  # must catch; the overlapping rules on the same line add only a fraction.
   - id: php.input_to_sink
     description: superglobal flows straight into an execution or file function
     type: regex
-    weight: 40
+    weight: 60
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:

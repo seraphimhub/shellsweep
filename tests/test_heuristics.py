@@ -32,7 +32,10 @@ def test_max_token_entropy_finds_long_blob() -> None:
 def test_direct_taint_flow_is_detected() -> None:
     signals = h.detect_taint_flow("<?php system($_GET['cmd']);")
     assert any(signal.rule_id == "php.input_to_sink" for signal in signals)
-    assert signals[0].weight == 40
+    # The weight is the HIGH threshold on purpose: request data reaching an
+    # execution sink is a shell on its own, with no context needed.
+    assert signals[0].weight == 60
+    assert signals[0].rule_id == "php.input_to_sink"
 
 
 def test_file_sink_scores_lower_than_execution_sink() -> None:

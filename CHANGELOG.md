@@ -2,6 +2,16 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
+## [Unreleased]
+
+### Changed
+
+- A request value that reaches an execution function directly now counts as
+  HIGH on its own. `eval($_POST['c'])` and `system($_GET['c'])` score 66 and 64
+  without any context signal, where they used to score 46 and 44 (medium).
+  `--fail-on high` did not fail on the most common uploaded shell before this
+  change. A clean WordPress 6.8.2 tree still reports nothing at HIGH.
+
 ## [0.2.0] - 2026-12-13
 
 The exposed checker was a fixed list of paths with a table on the end. It can

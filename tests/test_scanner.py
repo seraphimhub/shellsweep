@@ -144,6 +144,28 @@ def test_scan_json_includes_unreadable_paths() -> None:
     assert result.as_dict()["errors"] == ["unreadable: locked.php"]
 
 
+def test_a_one_line_shell_reaches_high_without_context(make_tree, ruleset: RuleSet) -> None:
+    """The canonical upload shell must fail ``--fail-on high`` on content alone.
+
+    ``eval($_POST['c'])`` and ``system($_GET['c'])`` are the two shapes of the
+    most common dropped shell. Neither lives in an upload directory or carries
+    a disguised name, so the content score is the only evidence there is, and
+    it has to reach HIGH on its own.
+    """
+    root = make_tree(
+        {
+            "eval.php": '<?php eval($_POST["c"]); ?>\n',
+            "system.php": "<?php system($_GET['c']); ?>\n",
+        }
+    )
+    result = scan(root, ruleset=ruleset, min_score=60)
+    found = {finding.path: finding for finding in result.findings}
+    assert set(found) == {"eval.php", "system.php"}
+    for finding in found.values():
+        assert finding.context_only is False
+        assert finding.level == LEVEL_HIGH, finding.score
+
+
 def test_disguised_config_backup_is_only_low(
     clean_dir: Path, suspicious_dir: Path, ruleset: RuleSet
 ) -> None:

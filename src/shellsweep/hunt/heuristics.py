@@ -465,7 +465,11 @@ def detect_taint_flow(text: str, window: int = 6) -> list[Signal]:
     if _RE_EXEC_SINK.search(text) is None and _RE_FILE_SINK.search(text) is None:
         return []
     lines = text.splitlines()
-    weights = {"exec": (40, 35), "file": (12, 10)}
+    # A direct flow has to reach HIGH by itself, the same as the YAML rule of the
+    # same id; the two report one construct, so they must agree on its weight.
+    # An assigned flow is weaker evidence (the value may be checked in between),
+    # so it stays below the HIGH threshold on its own.
+    weights = {"exec": (60, 35), "file": (12, 10)}
 
     for line_no, line in enumerate(lines, start=1):
         source = _RE_INPUT.search(line)

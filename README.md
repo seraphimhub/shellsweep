@@ -366,6 +366,13 @@ A commented-out call adds no weight, and neither does request data that passes
 through `intval()`, `escapeshellarg()`, `basename()`, a hash, or a cast. Those
 values cannot carry a command, so the pair is not reported.
 
+Request data that reaches an execution function directly is the one construct
+that reaches HIGH on content alone. `eval($_POST['c'])` and
+`system($_GET['c'])` score 66 and 64 without any location, filename, or
+permission signal, so `--fail-on high` catches the ordinary uploaded shell. An
+assigned flow (`$c = $_GET['c']; system($c);`) stays at medium until something
+also says the file does not belong where it is.
+
 An access log can raise a score. A 2xx POST, or a 2xx request carrying a
 parameter such as `cmd` or `c`, adds 10 points and marks the file `active`; it
 is then sorted to the top. A request that only produced 404 or 403 raises

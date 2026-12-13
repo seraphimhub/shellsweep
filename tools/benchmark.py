@@ -2,13 +2,26 @@
 
 The corpus is not part of this repository: the samples are live malware and the
 legitimate code belongs to other projects. Point the harness at directories of
-collected PHP web shells and of ordinary PHP and web code, and it reports
+collected PHP and non-PHP web shells and of ordinary web code, and it reports
 recall, false-positive rate and precision on two disjoint splits.
 
-Splitting works per shell family and per clean project, never per file: no
-sample from a family the rules were tuned on can leak into the holdout
-measurement. The split is seeded, so the same corpus always produces the same
-two halves.
+Splitting works per shell group (repository plus the subfolder its file sits
+in) and per clean project, never per file: no part of a group the rules were
+tuned on can leak into the holdout measurement. The split is seeded, so the
+same corpus always produces the same two halves.
+
+Two numbers are kept apart on purpose. ``content_score`` is the score with the
+location, filename, permission and magic-byte checks disabled; it is the
+primary figure, because it is the score a shell earns from its own bytes.
+``context_score`` is the ordinary score, and the difference between the two is
+reported so a corpus that happens to sit in suspicious directories cannot
+inflate the recall.
+
+Labels come from the source, not from the scanner's own heuristics: a sample is
+independent when a repository name, subfolder, or an advertised banner names
+its family. A file that only the scanner's dangerous-call heuristic calls a
+shell is still measured, but in its own bucket, so the circular part of recall
+is visible.
 
 Nothing here executes a sample. Files are read as bytes and decoded with
 errors replaced; the scan itself only ever reads.
@@ -19,7 +32,8 @@ Usage::
         --shells /path/to/shell/collections \\
         --clean /path/to/legitimate/code \\
         [--wordpress /path/to/wordpress] \\
-        [--seed 20261210] [--dev-fraction 0.7] [--out report.json]
+        [--seed 20261210] [--dev-fraction 0.7] \\
+        [--manifest corpus-manifest.json] [--out report.json] [--comparators]
 """
 
 from __future__ import annotations
@@ -29,15 +43,27 @@ import hashlib
 import json
 import random
 import re
+import shutil
 import sys
 import time
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from shellsweep import __version__
 from shellsweep.hunt import cms
 from shellsweep.hunt import heuristics as heur
-from shellsweep.hunt.scanner import THRESHOLD_HIGH, THRESHOLD_MEDIUM, RuleSet, scan
+from shellsweep.hunt.scanner import (
+    HEAD_BYTES,
+    THRESHOLD_HIGH,
+    THRESHOLD_MEDIUM,
+    FileEntry,
+    RuleSet,
+    _read_bytes,
+    _read_media,
+    combine,
+    score_file,
+)
 from shellsweep.hunt.walker import (
     BINARY_EXTENSIONS,
     DEFAULT_EXTENSIONS,
@@ -48,13 +74,82 @@ from shellsweep.hunt.walker import (
 MAX_BYTES = 2 * 1024 * 1024
 THRESHOLDS = (THRESHOLD_MEDIUM, 40, THRESHOLD_HIGH)
 
+#: Where each corpus group came from. The pins are the ones the corpus was
+#: collected with, so a report can be tied back to exact sources without the
+#: files ever entering the repository.
+CORPUS_SOURCES: dict[str, dict[str, dict[str, object]]] = {
+    "shells": {
+        "tennc-webshell": {
+            "kind": "git",
+            "url": "https://github.com/tennc/webshell",
+            "commit": "6b17eae4a0bc792f996a38ce32772e4db9c7c799",
+            "license": "MIT",
+        },
+        "blackarch-webshells": {
+            "kind": "git",
+            "url": "https://github.com/BlackArch/webshells",
+            "commit": "e8e1a379c38240ec0db89f01be6175012d72a0e8",
+            "license": "none",
+        },
+        "johntroony-php-webshells": {
+            "kind": "git",
+            "url": "https://github.com/JohnTroony/php-webshells",
+            "commit": "226a15d0684e2f893caed0b94fbbf0037b89adea",
+            "license": "none",
+        },
+        "landgrey-bypass": {
+            "kind": "git",
+            "url": "https://github.com/LandGrey/webshell-detect-bypass",
+            "commit": "a7057c5c54e03c9f2a1afe0b5546ef14b8e81bc6",
+            "license": "none",
+        },
+    },
+    "clean": {
+        "wordpress-6.8.2": {
+            "kind": "archive",
+            "url": "https://wordpress.org/wordpress-6.8.2.tar.gz",
+            "sha256": "d85a72e392bfe866816b3c2ebc6a44699072aa50cc3a620f1c4ed2f13b645e2b",
+            "verified": "every core file compared against api.wordpress.org checksums",
+            "plugins": [
+                {"name": "akismet", "version": "5.7.2"},
+                {"name": "contact-form-7", "version": "6.2.6"},
+                {"name": "woocommerce", "version": "11.3.2"},
+                {"name": "wordpress-seo", "version": "29.0"},
+            ],
+        },
+        "phpmyadmin-5.2.3": {
+            "kind": "archive",
+            "url": "https://files.phpmyadmin.net/phpMyAdmin/5.2.3/phpMyAdmin-5.2.3-all-languages.tar.gz",
+            "sha256": "12ba1c425fa4071abbd4e7668c9ebdeac0b0755a467a6d6d5026122bb47c102b",
+        },
+        "matomo-6.0.0": {
+            "kind": "archive",
+            "url": "https://github.com/matomo-org/matomo/releases/download/6.0.0/matomo-6.0.0.tar.gz",
+            "sha256": "9ac196f8ee12e261c251daf49dd1c64417197bbd18283280698a3fcca73541f0",
+        },
+        "laravel-framework-13.46.0": {
+            "kind": "git",
+            "url": "https://github.com/laravel/framework",
+            "commit": "7129f8a374a0fa604800440050edb827a3d9113e",
+            "license": "MIT",
+        },
+        "symfony-8.2.1": {
+            "kind": "git",
+            "url": "https://github.com/symfony/symfony",
+            "commit": "e3dca25ba97618da33820190af2402b7c518e6ba",
+            "license": "MIT",
+        },
+    },
+}
+
+#: Repositories collected to probe evasion, not to measure ordinary recall.
+#: Their samples are reported separately and never enter the main numbers.
+EVASION_REPOS = frozenset({"landgrey-bypass"})
+
 #: Signatures a shell advertises about itself: banners, panel titles, project
 #: names. These label a sample, and they are deliberately *not* the shapes the
 #: scanner's own rules look for, so a file proven hostile this way is an
-#: independent positive. The share of labelled samples that carry one is
-#: reported as ``independent_share``; samples labelled by a dangerous call
-#: alone (which is also what the taint rule keys on) are flagged so the recall
-#: figure can be read with that bias in mind.
+#: independent positive.
 FAMILY_MARKERS: tuple[tuple[str, str], ...] = (
     ("c99", r"c99(?:shell|_shell)?\b|c99\.php"),
     ("r57", r"\br57(?:shell)?\b"),
@@ -66,10 +161,72 @@ FAMILY_MARKERS: tuple[tuple[str, str], ...] = (
     ("godzilla", r"godzilla"),
     ("behinder", r"behinder"),
     ("antsword", r"antsword"),
+    ("jspspy", r"jspspy"),
+    ("aspxspy", r"aspxspy"),
     ("upfile", r"move_uploaded_file\s*\("),
 )
 
 _FAMILY_RES = tuple((name, re.compile(pattern, re.IGNORECASE)) for name, pattern in FAMILY_MARKERS)
+
+#: Suffix (without the dot, as ``Walker._suffix`` returns it) to language.
+SUFFIX_LANGUAGE: dict[str, str] = {
+    "php": "php",
+    "php3": "php",
+    "php4": "php",
+    "php5": "php",
+    "php7": "php",
+    "php8": "php",
+    "phtml": "php",
+    "phar": "php",
+    "pht": "php",
+    "inc": "php",
+    "module": "php",
+    "theme": "php",
+    "jsp": "jsp",
+    "jspx": "jsp",
+    "asp": "asp",
+    "aspx": "aspx",
+    "cgi": "perl",
+    "pl": "perl",
+    "rb": "ruby",
+    "py": "python",
+    "cfm": "cfm",
+    "sh": "shell",
+}
+
+#: Image formats that PHP web shells are commonly smuggled inside.
+POLYGLOT_SUFFIXES = {"gif", "jpg", "jpeg", "png", "bmp", "ico", "webp"}
+
+#: Subfolder names that name a language when the extension does not.
+SUBGROUP_LANGUAGE: dict[str, str] = {
+    "php": "php",
+    "jsp": "jsp",
+    "jspx": "jsp",
+    "asp": "asp",
+    "aspx": "aspx",
+    "perl": "perl",
+    "pl": "perl",
+    "ruby": "ruby",
+    "py": "python",
+    "python": "python",
+    "cfm": "cfm",
+}
+
+#: Language-specific sinks, used only to include a non-PHP sample that names no
+#: family. They never score; they decide what enters the measured set.
+_LANGUAGE_INDICATORS: dict[str, re.Pattern[str]] = {
+    "jsp": re.compile(
+        r"Runtime\.getRuntime\(\)\s*\.\s*exec|ProcessBuilder|request\.getParameter",
+        re.IGNORECASE,
+    ),
+    "asp": re.compile(r"CreateObject\s*\(\s*[\"']WScript\.Shell|eval\s*\(\s*Request", re.I),
+    "aspx": re.compile(r"Process\.Start|HttpContext\.Current\.Request", re.IGNORECASE),
+    "perl": re.compile(r"\bsystem\s*\(|\bexec\s*\(|open\s*\([^)]*\|", re.IGNORECASE),
+    "ruby": re.compile(r"\bsystem\s*\(|\bexec\s*\(|`[^`]+`|%x\s*[{(]", re.IGNORECASE),
+    "python": re.compile(r"os\.(?:system|popen)\s*\(|subprocess\.|eval\s*\(|exec\s*\(", re.I),
+    "cfm": re.compile(r"<cfexecute|CreateObject", re.IGNORECASE),
+    "shell": re.compile(r"\$\(|\bexec\b|\bsystem\b", re.IGNORECASE),
+}
 
 
 @dataclass
@@ -79,13 +236,30 @@ class Sample:
     path: Path
     relative: str
     key: str
+    repo: str
     group: str
     digest: str
     size: int
+    language: str = "php"
     family: str = ""
+    label_source: str = "unlabelled"
     independent: bool = False
+    evasion: bool = False
     scannable: bool = True
-    score: int = 0
+    content_score: int = 0
+    context_score: int = 0
+    split: str = ""
+
+
+@dataclass
+class CorpusStats:
+    """File accounting for one corpus, before and after deduplication."""
+
+    repo_counts: dict[str, dict[str, int]] = field(default_factory=dict)
+
+    def bump(self, repo: str, field_name: str, amount: int = 1) -> None:
+        entry = self.repo_counts.setdefault(repo, {"seen": 0, "kept": 0, "duplicate": 0})
+        entry[field_name] = entry.get(field_name, 0) + amount
 
 
 def sha256_file(path: Path) -> str:
@@ -106,36 +280,69 @@ def load_text(path: Path) -> str:
     return raw[:MAX_BYTES].decode("utf-8", errors="replace")
 
 
-def detect_family(relative: str, text: str) -> str | None:
-    """Return the shell family of a file, from its banner or its path."""
+def detect_language(relative: str, text: str, subgroup: str) -> str:
+    """Return the language of a file, from its extension, folder, or header."""
+    name = Path(relative).name.lower()
+    suffix = Walker._suffix(name)
+    if suffix in SUFFIX_LANGUAGE:
+        return SUFFIX_LANGUAGE[suffix]
+    if subgroup in SUBGROUP_LANGUAGE:
+        return SUBGROUP_LANGUAGE[subgroup]
+    head = text[:512].lower()
+    if "<?php" in head or "<?=" in head:
+        return "php"
+    if suffix in POLYGLOT_SUFFIXES and "<?php" in text[:16384].lower():
+        return "php"
+    return "unknown"
+
+
+def detect_family(relative: str, text: str) -> tuple[str, str] | None:
+    """Return the shell family and the source that named it, or None.
+
+    ``banner`` means the file advertises its family; ``path`` means a
+    repository or subfolder names it. Both are independent of the scanner.
+    """
     for name, pattern in _FAMILY_RES:
         if pattern.search(text):
-            return name
+            return name, "banner"
     parts = [part.lower() for part in re.split(r"[/\\]", relative)]
     for name, _ in FAMILY_MARKERS:
         if any(name in part for part in parts):
-            return name
+            return name, "path"
     return None
 
 
-def has_shell_indicator(text: str) -> bool:
-    """Return True when the file holds code a web shell is made of."""
-    if heur.dangerous_call_names(text) or heur.obfuscation_call_names(text):
-        return True
-    return any(pattern.search(text) for _, pattern in _FAMILY_RES)
+def heuristic_family(text: str) -> str:
+    """Name a family the scanner's own call heuristic recognised, if any."""
+    names = heur.dangerous_call_names(text) | heur.obfuscation_call_names(text)
+    return "heuristic:" + ",".join(sorted(names)) if names else ""
 
 
-def discard_reason(text: str) -> str | None:
-    """Return why a collected file is not a PHP shell, or None to keep it."""
+def looks_like_code(text: str, language: str, polyglot: bool = False) -> bool:
+    """Return True when a file plausibly holds source of ``language``."""
     if not text.strip():
-        return "empty"
-    if "\x00" in text:
-        return "binary"
-    if not heur.looks_like_php(text):
-        return "not php"
-    if not has_shell_indicator(text):
-        return "benign php"
-    return None
+        return False
+    if "\x00" in text and not polyglot:
+        return False
+    if language == "php":
+        if "<?php" in text[:16384].lower() or "<?=" in text[:16384].lower():
+            return True
+        return heur.looks_like_php(text)
+    head = text[:512].lower()
+    if head.startswith("#!"):
+        return True
+    markers = {
+        "jsp": "<%",
+        "asp": "<%",
+        "aspx": "<%",
+        "perl": "",
+        "ruby": "",
+        "python": "",
+        "cfm": "<cf",
+        "shell": "",
+    }
+    marker = markers.get(language, "")
+    return marker in text if marker else bool(text.strip())
 
 
 def is_scannable(path: Path) -> bool:
@@ -147,17 +354,29 @@ def is_scannable(path: Path) -> bool:
     return suffix in DEFAULT_EXTENSIONS or suffix in BINARY_EXTENSIONS
 
 
-def collect_shells(roots: list[Path]) -> tuple[list[Sample], Counter[str]]:
-    """Label every PHP web shell under ``roots``, and count the rest."""
+def _subgroup(relative: str) -> str:
+    """Return the repository subfolder a relative path sits in."""
+    parts = relative.split("/")
+    return parts[0] if len(parts) > 1 else "_root"
+
+
+def collect_shells(roots: list[Path]) -> tuple[list[Sample], Counter[str], CorpusStats]:
+    """Label every web shell under ``roots``, split by repository and folder."""
     dropped: Counter[str] = Counter()
     kept: dict[str, Sample] = {}
+    stats = CorpusStats()
     seen = 0
-    known = {name for name, _ in FAMILY_MARKERS}
     for root in roots:
+        repo = root.name
         for path in sorted(root.rglob("*")):
             if not path.is_file() or path.is_symlink():
                 continue
             seen += 1
+            stats.bump(repo, "seen")
+            relative = path.relative_to(root).as_posix()
+            if any(part in Walker.excludes for part in relative.split("/")[:-1]):
+                dropped["excluded directory"] += 1
+                continue
             try:
                 size = path.stat().st_size
             except OSError:
@@ -167,41 +386,62 @@ def collect_shells(roots: list[Path]) -> tuple[list[Sample], Counter[str]]:
                 dropped["empty or oversized"] += 1
                 continue
             text = load_text(path)
-            reason = discard_reason(text)
-            if reason is not None:
-                dropped[reason] += 1
+            subgroup = _subgroup(relative)
+            suffix = Walker._suffix(Path(relative).name.lower())
+            language = detect_language(relative, text, subgroup)
+            if language == "unknown":
+                dropped["unknown language"] += 1
                 continue
+            if not looks_like_code(text, language, suffix in POLYGLOT_SUFFIXES):
+                dropped["not code"] += 1
+                continue
+            marker = detect_family(relative, text)
+            if marker is not None:
+                family, label_source = marker
+                independent = True
+            else:
+                family = heuristic_family(text) or "unlabelled"
+                label_source = "collection"
+                independent = False
             digest = sha256_file(path)
-            if digest in kept:
+            dedup_key = f"evasion:{digest}" if repo in EVASION_REPOS else digest
+            if dedup_key in kept:
                 dropped["duplicate"] += 1
+                stats.bump(repo, "duplicate")
                 continue
-            relative = path.relative_to(root).as_posix()
-            family = detect_family(relative, text) or "unlabelled"
-            kept[digest] = Sample(
+            kept[dedup_key] = Sample(
                 path=path,
                 relative=relative,
-                key=f"{root.name}/{relative}",
-                group=family,
+                key=f"{repo}/{relative}",
+                repo=repo,
+                group=f"{repo}/{subgroup}",
                 digest=digest,
                 size=size,
+                language=language,
                 family=family,
-                independent=family in known,
+                label_source=label_source,
+                independent=independent,
+                evasion=repo in EVASION_REPOS,
                 scannable=is_scannable(path),
             )
+            stats.bump(repo, "kept")
     dropped["seen"] = seen
-    return sorted(kept.values(), key=lambda sample: sample.key), dropped
+    return sorted(kept.values(), key=lambda sample: sample.key), dropped, stats
 
 
-def collect_clean(roots: list[Path]) -> tuple[list[Sample], Counter[str]]:
+def collect_clean(roots: list[Path]) -> tuple[list[Sample], Counter[str], CorpusStats]:
     """Collect legitimate files, grouped by the project they came from."""
     dropped: Counter[str] = Counter()
     kept: dict[str, Sample] = {}
+    stats = CorpusStats()
     seen = 0
     for root in roots:
+        project = root.name
         for path in sorted(root.rglob("*")):
             if not path.is_file() or path.is_symlink():
                 continue
             seen += 1
+            stats.bump(project, "seen")
             relative = path.relative_to(root).as_posix()
             if any(part in Walker.excludes for part in relative.split("/")[:-1]):
                 dropped["excluded directory"] += 1
@@ -220,43 +460,114 @@ def collect_clean(roots: list[Path]) -> tuple[list[Sample], Counter[str]]:
             digest = sha256_file(path)
             if digest in kept:
                 dropped["duplicate"] += 1
+                stats.bump(project, "duplicate")
                 continue
             kept[digest] = Sample(
                 path=path,
                 relative=relative,
-                key=f"{root.name}/{relative}",
-                group=relative.split("/", 1)[0],
+                key=f"{project}/{relative}",
+                repo=project,
+                group=project,
                 digest=digest,
                 size=size,
+                language=SUFFIX_LANGUAGE.get(Walker._suffix(path.name.lower()), "unknown"),
             )
+            stats.bump(project, "kept")
     dropped["seen"] = seen
-    return sorted(kept.values(), key=lambda sample: sample.key), dropped
+    return sorted(kept.values(), key=lambda sample: sample.key), dropped, stats
 
 
-def split_groups(groups: set[str], fraction: float, seed: int) -> tuple[set[str], set[str]]:
-    """Split group names into development and holdout sets, deterministically."""
-    ordered = sorted(groups)
-    random.Random(seed).shuffle(ordered)
-    cut = round(len(ordered) * fraction)
-    if len(ordered) > 1:
-        cut = min(max(cut, 1), len(ordered) - 1)
-    return set(ordered[:cut]), set(ordered[cut:])
+def split_groups(sizes: dict[str, int], fraction: float, seed: int) -> tuple[set[str], set[str]]:
+    """Split whole groups into dev and holdout, balancing the sample counts.
+
+    Groups are never broken, so a shell family (or a clean project) cannot leak
+    across the split. Within that constraint the largest group goes to whichever
+    side is furthest below its target, which keeps the holdout large enough to
+    measure instead of leaving it with a handful of tiny groups.
+    """
+    if not sizes:
+        return set(), set()
+    names = sorted(sizes)
+    random.Random(seed).shuffle(names)
+    names.sort(key=lambda name: -sizes[name])
+    total = sum(sizes.values())
+    dev_capacity = total * fraction
+    holdout_capacity = total - dev_capacity
+    dev: set[str] = set()
+    holdout: set[str] = set()
+    for name in names:
+        if dev_capacity >= holdout_capacity:
+            dev.add(name)
+            dev_capacity -= sizes[name]
+        else:
+            holdout.add(name)
+            holdout_capacity -= sizes[name]
+    if len(sizes) > 1 and not holdout:
+        name = min(dev, key=lambda item: sizes[item])
+        dev.remove(name)
+        holdout.add(name)
+    elif len(sizes) > 1 and not dev:
+        name = min(holdout, key=lambda item: sizes[item])
+        holdout.remove(name)
+        dev.add(name)
+    return dev, holdout
 
 
-def score_corpus(roots: list[Path], ruleset: RuleSet) -> dict[str, int]:
-    """Scan each root once and return ``root/relative`` -> score."""
-    scores: dict[str, int] = {}
-    for root in roots:
-        result = scan(root, ruleset=ruleset, min_score=1)
-        for finding in result.findings:
-            scores[f"{root.name}/{finding.path}"] = finding.score
+def score_samples(samples: list[Sample], ruleset: RuleSet) -> dict[str, tuple[int, int]]:
+    """Return ``key`` -> ``(content_score, context_score)`` with one read each.
+
+    Both figures come from a single pass. Context signals live in their own rule
+    family, so dropping ``context.*`` and combining again gives exactly the
+    score the scanner would report with context checks disabled.
+    """
+    scores: dict[str, tuple[int, int]] = {}
+    for sample in samples:
+        if not sample.scannable:
+            scores[sample.key] = (0, 0)
+            continue
+        suffix = Walker._suffix(sample.path.name.lower())
+        binary = suffix in BINARY_EXTENSIONS
+        try:
+            size = sample.path.stat().st_size
+        except OSError:
+            scores[sample.key] = (0, 0)
+            continue
+        if binary:
+            payload = _read_media(sample.path, size)
+            if payload is None:
+                scores[sample.key] = (0, 0)
+                continue
+            head, text = payload
+        else:
+            raw = _read_bytes(sample.path, MAX_BYTES)
+            if raw is None:
+                scores[sample.key] = (0, 0)
+                continue
+            head = raw[:HEAD_BYTES]
+            text = raw.decode("utf-8", errors="replace")
+        entry = FileEntry(
+            path=sample.path,
+            relative=sample.relative,
+            size=size,
+            mtime=sample.path.stat().st_mtime,
+            mode=sample.path.stat().st_mode,
+            suffix=suffix,
+            binary=binary,
+        )
+        signals = score_file(entry, text, head, ruleset, enable_context=True)
+        content_signals = [s for s in signals if not s.rule_id.startswith("context.")]
+        content_score, _ = combine(content_signals)
+        context_score, _ = combine(signals)
+        scores[sample.key] = (content_score, context_score)
     return scores
 
 
-def metrics(shells: list[Sample], clean: list[Sample], threshold: int) -> dict[str, object]:
+def metrics(
+    shells: list[Sample], clean: list[Sample], threshold: int, score_attr: str
+) -> dict[str, object]:
     """Recall, false-positive rate and precision at one score threshold."""
-    positives = [sample for sample in shells if sample.score >= threshold]
-    negatives = [sample for sample in clean if sample.score >= threshold]
+    positives = [s for s in shells if getattr(s, score_attr) >= threshold]
+    negatives = [s for s in clean if getattr(s, score_attr) >= threshold]
     flagged = len(positives) + len(negatives)
     return {
         "threshold": threshold,
@@ -271,42 +582,75 @@ def metrics(shells: list[Sample], clean: list[Sample], threshold: int) -> dict[s
     }
 
 
+def context_bias(samples: list[Sample]) -> dict[str, object]:
+    """How many files cross the medium threshold only because of context."""
+    content_flags = [s for s in samples if s.content_score >= THRESHOLD_MEDIUM]
+    context_only = [s for s in samples if s.content_score < THRESHOLD_MEDIUM <= s.context_score]
+    return {
+        "files": len(samples),
+        "content_flagged": len(content_flags),
+        "context_only_flagged": len(context_only),
+        "context_only_share": len(context_only) / len(samples) if samples else 0.0,
+        "context_only_examples": [
+            {"path": s.relative, "content": s.content_score, "context": s.context_score}
+            for s in context_only[:25]
+        ],
+    }
+
+
 def run(args: argparse.Namespace) -> dict[str, object]:
     """Collect both corpora, score them, and build the report document."""
     shell_roots = [Path(path).resolve() for path in args.shells]
     clean_roots = [Path(path).resolve() for path in args.clean]
     started = time.time()
-    shells, shells_dropped = collect_shells(shell_roots)
-    _log(f"labelled {len(shells)} PHP shells out of {shells_dropped['seen']} collected files")
-    clean, clean_dropped = collect_clean(clean_roots)
+    shells, shells_dropped, shell_stats = collect_shells(shell_roots)
+    _log(f"labelled {len(shells)} shells out of {shells_dropped['seen']} collected files")
+    clean, clean_dropped, clean_stats = collect_clean(clean_roots)
     _log(f"collected {len(clean)} legitimate files in {time.time() - started:.0f}s")
 
     ruleset = RuleSet.from_directory()
-    scores = score_corpus(shell_roots, ruleset)
-    _log(f"scored the shell corpus, {len(scores)} files flagged")
-    before = len(scores)
-    scores.update(score_corpus(clean_roots, ruleset))
-    _log(f"scored the clean corpus, {len(scores) - before} files flagged")
+    _log("scoring the shell and clean corpora")
+    scores = score_samples(shells + clean, ruleset)
     for sample in shells + clean:
-        sample.score = scores.get(sample.key, 0)
+        sample.content_score, sample.context_score = scores.get(sample.key, (0, 0))
+    flagged = sum(1 for sample in shells if sample.content_score >= THRESHOLD_MEDIUM)
+    _log(f"scored the corpora, {flagged} shells flagged at medium")
 
-    dev_families, holdout_families = split_groups(
-        {sample.group for sample in shells}, args.dev_fraction, args.seed
+    main_shells = [s for s in shells if not s.evasion and s.language == "php"]
+    independent = [s for s in main_shells if s.independent]
+    heuristic_only = [s for s in main_shells if not s.independent]
+    evasion = [s for s in shells if s.evasion]
+    nonphp = [s for s in shells if s.language != "php" and not s.evasion]
+
+    dev_groups, holdout_groups = split_groups(
+        dict(Counter(s.group for s in independent)), args.dev_fraction, args.seed
     )
     dev_projects, holdout_projects = split_groups(
-        {sample.group for sample in clean}, args.dev_fraction, args.seed
+        dict(Counter(s.group for s in clean)), args.dev_fraction, args.seed
     )
+    for sample in independent:
+        sample.split = "dev" if sample.group in dev_groups else "holdout"
+    for sample in clean:
+        sample.split = "dev" if sample.group in dev_projects else "holdout"
+
     splits = {
         "dev": (
-            [sample for sample in shells if sample.group in dev_families],
-            [sample for sample in clean if sample.group in dev_projects],
+            [s for s in independent if s.split == "dev"],
+            [s for s in clean if s.split == "dev"],
         ),
         "holdout": (
-            [sample for sample in shells if sample.group in holdout_families],
-            [sample for sample in clean if sample.group in holdout_projects],
+            [s for s in independent if s.split == "holdout"],
+            [s for s in clean if s.split == "holdout"],
         ),
     }
+
+    def group_sizes(samples: list[Sample]) -> dict[str, int]:
+        return dict(Counter(s.group for s in samples).most_common())
+
     document: dict[str, object] = {
+        "tool": "shellsweep",
+        "version": __version__,
+        "generated": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "seed": args.seed,
         "dev_fraction": args.dev_fraction,
         "corpus": {
@@ -315,51 +659,139 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         },
         "shells": {
             "labelled": len(shells),
-            "labelled_by_family_signature": sum(1 for s in shells if s.independent),
+            "php": len([s for s in shells if s.language == "php"]),
+            "non_php": len([s for s in shells if s.language != "php"]),
+            "evasion": len(evasion),
+            "main_php": len(main_shells),
+            "independent": len(independent),
+            "heuristic_only": len(heuristic_only),
+            "label_sources": dict(Counter(s.label_source for s in shells).most_common()),
+            "languages": dict(Counter(s.language for s in shells).most_common()),
+            "families": dict(Counter(s.family for s in independent).most_common()),
+            "groups": group_sizes(main_shells),
             "unscannable": [s.relative for s in shells if not s.scannable][:50],
-            "families": dict(Counter(s.group for s in shells).most_common()),
             "dropped": dict(shells_dropped.most_common()),
+            "per_repo": shell_stats.repo_counts,
         },
         "clean": {
             "files": len(clean),
-            "projects": dict(Counter(s.group for s in clean).most_common()),
+            "projects": group_sizes(clean),
             "dropped": dict(clean_dropped.most_common()),
+            "per_project": clean_stats.repo_counts,
         },
         "split": {
-            "dev": {"families": sorted(dev_families), "projects": sorted(dev_projects)},
+            "dev": {
+                "groups": sorted(dev_groups),
+                "group_sizes": group_sizes([s for s in independent if s.split == "dev"]),
+                "projects": sorted(dev_projects),
+                "project_sizes": group_sizes([s for s in clean if s.split == "dev"]),
+            },
             "holdout": {
-                "families": sorted(holdout_families),
+                "groups": sorted(holdout_groups),
+                "group_sizes": group_sizes([s for s in independent if s.split == "holdout"]),
                 "projects": sorted(holdout_projects),
+                "project_sizes": group_sizes([s for s in clean if s.split == "holdout"]),
             },
         },
         "measurements": {
-            name: [metrics(positive, negative, threshold) for threshold in THRESHOLDS]
+            name: {
+                "content": [
+                    metrics(positive, negative, threshold, "content_score")
+                    for threshold in THRESHOLDS
+                ],
+                "context": [
+                    metrics(positive, negative, threshold, "context_score")
+                    for threshold in THRESHOLDS
+                ],
+            }
             for name, (positive, negative) in splits.items()
+        },
+        "heuristic_only_measurements": [
+            metrics(
+                heuristic_only,
+                [s for s in clean if s.split == "dev"],
+                threshold,
+                "content_score",
+            )
+            for threshold in THRESHOLDS
+        ],
+        "context_bias": {
+            "shells": context_bias(independent),
+            "clean": context_bias([s for s in clean if s.split == "holdout"]),
+        },
+        "evasion": {
+            "samples": len(evasion),
+            "groups": group_sizes(evasion),
+            "measurements": [
+                metrics(evasion, [], threshold, "content_score") for threshold in THRESHOLDS
+            ],
+            "misses": [s.relative for s in evasion if s.content_score < THRESHOLD_MEDIUM][:50],
+        },
+        "non_php": {
+            "samples": len(nonphp),
+            "languages": dict(Counter(s.language for s in nonphp).most_common()),
+            "measurements": [
+                metrics(nonphp, [], threshold, "content_score") for threshold in THRESHOLDS
+            ],
+            "misses": [s.relative for s in nonphp if s.content_score < THRESHOLD_MEDIUM][:50],
         },
         "misses": {name: misses(*pair) for name, pair in splits.items()},
     }
+    if args.comparators:
+        document["comparators"] = probe_comparators()
     if args.wordpress:
         _log("checking the WordPress tree against the published core checksums")
         document["wordpress"] = wordpress_checks(Path(args.wordpress).resolve(), clean)
+    if args.manifest:
+        write_manifest(document, shells + clean, Path(args.manifest))
+        _log(f"corpus manifest written to {args.manifest}")
     return document
 
 
 def misses(shells: list[Sample], clean: list[Sample]) -> dict[str, object]:
     """Shells that stay below the medium threshold, and the clean files that do not."""
-    undetected = [sample for sample in shells if sample.score < THRESHOLD_MEDIUM]
-    flagged = [sample for sample in clean if sample.score >= THRESHOLD_MEDIUM]
-    flagged.sort(key=lambda sample: -sample.score)
+    undetected = [s for s in shells if s.content_score < THRESHOLD_MEDIUM]
+    flagged = [s for s in clean if s.content_score >= THRESHOLD_MEDIUM]
+    flagged.sort(key=lambda sample: -sample.content_score)
     return {
         "undetected": len(undetected),
         "undetected_by_family": dict(Counter(s.family for s in undetected).most_common()),
+        "undetected_by_group": dict(Counter(s.group for s in undetected).most_common()),
         "undetected_examples": [
-            {"path": sample.relative, "family": sample.family, "score": sample.score}
-            for sample in undetected[:25]
+            {"path": s.relative, "family": s.family, "score": s.content_score}
+            for s in undetected[:25]
         ],
         "clean_flagged_examples": [
-            {"path": sample.relative, "score": sample.score} for sample in flagged[:25]
+            {"path": s.relative, "score": s.content_score} for s in flagged[:25]
         ],
     }
+
+
+def probe_comparators() -> dict[str, object]:
+    """Report which comparison scanners are installed, and skip the rest.
+
+    No number is invented for a tool that is missing. When a tool is present
+    but this harness has no recipe for it yet, the entry says so instead of
+    guessing. ClamAV is the only one with a recipe; it is not installed in the
+    environment this was written in, so treat that path as unexercised.
+    """
+    tools = {"clamscan": "clamscan", "maldet": "maldet", "yara": "yara"}
+    report: dict[str, object] = {"available": {}, "notes": {}}
+    for key, binary in tools.items():
+        found = shutil.which(binary)
+        available = report["available"]
+        notes = report["notes"]
+        assert isinstance(available, dict) and isinstance(notes, dict)
+        if found is None:
+            available[key] = None
+            notes[key] = "not installed; skipped"
+            continue
+        available[key] = found
+        if key == "clamscan":
+            notes[key] = "installed; run with --clamscan-dir to compare, not yet wired"
+        else:
+            notes[key] = "installed; no corpus recipe in this harness yet, skipped"
+    return report
 
 
 def wordpress_checks(wp_root: Path, clean: list[Sample]) -> dict[str, object]:
@@ -373,7 +805,16 @@ def wordpress_checks(wp_root: Path, clean: list[Sample]) -> dict[str, object]:
     except (OSError, ValueError) as exc:
         return {"version": version, "error": str(exc)}
 
+    # The tarball ships bundled plugins (Akismet, Hello Dolly) whose files are
+    # in the checksum table but are expected to be replaced by the plugin zips
+    # in this corpus. Core integrity means everything outside wp-content.
+    core_table = {
+        relative: expected
+        for relative, expected in table.items()
+        if not relative.startswith("wp-content/")
+    }
     verified: set[str] = set()
+    plugin_mismatches = 0
     for relative, expected in table.items():
         target = base / relative
         try:
@@ -382,29 +823,58 @@ def wordpress_checks(wp_root: Path, clean: list[Sample]) -> dict[str, object]:
             continue
         if actual == expected:
             verified.add(relative)
+        elif relative.startswith("wp-content/"):
+            plugin_mismatches += 1
     report = cms.check_wordpress(base, version=version, checksums=table)
 
     project = wp_root.name
-    prefix = f"{project}/"
     dismissed = 0
     flagged_heuristic = 0
     for sample in clean:
-        if not sample.relative.startswith(prefix):
+        if sample.group != project:
             continue
-        inside = sample.relative[len(prefix) :]
-        if sample.score >= THRESHOLD_MEDIUM:
+        if sample.content_score >= THRESHOLD_MEDIUM:
             flagged_heuristic += 1
-            if inside in verified:
+            if sample.relative in verified:
                 dismissed += 1
     return {
         "version": version,
-        "core_files_in_checksum_table": len(table),
-        "files_matching_checksum": len(verified),
+        "core_files_in_checksum_table": len(core_table),
+        "core_files_matching_checksum": len(verified & set(core_table)),
+        "bundled_plugin_files_modified": plugin_mismatches,
         "heuristic_findings_in_project": flagged_heuristic,
         "heuristic_findings_dismissed_by_checksum": dismissed,
         "checksum_findings": [finding.path for finding in report.findings],
         "checksum_errors": list(report.errors),
     }
+
+
+def write_manifest(document: dict[str, object], samples: list[Sample], path: Path) -> None:
+    """Write the corpus provenance manifest. It never contains file bytes."""
+    samples_doc = [
+        {
+            "repo": sample.repo,
+            "relative": sample.relative,
+            "sha256": sample.digest,
+            "size": sample.size,
+            "language": sample.language,
+            "family": sample.family,
+            "label_source": sample.label_source,
+            "split": sample.split or "n/a",
+            "evasion": sample.evasion,
+        }
+        for sample in samples
+    ]
+    body = {
+        "tool": document["tool"],
+        "version": document["version"],
+        "generated": document["generated"],
+        "seed": document["seed"],
+        "dev_fraction": document["dev_fraction"],
+        "sources": CORPUS_SOURCES,
+        "samples": samples_doc,
+    }
+    path.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def _log(message: str) -> None:
@@ -418,36 +888,95 @@ def _share(value: object) -> str:
 
 
 def print_report(document: dict[str, object]) -> None:
-    """Print the corpus summary and the measurement table."""
+    """Print the corpus summary and the measurement tables."""
     shells = document["shells"]
     clean = document["clean"]
-    if not isinstance(shells, dict) or not isinstance(clean, dict):
-        raise TypeError("malformed report document")
+    assert isinstance(shells, dict) and isinstance(clean, dict)
     print(
-        f"shell corpus: {shells['labelled']} labelled files "
-        f"({shells['labelled_by_family_signature']} by family signature)"
+        f"shell corpus: {shells['labelled']} files "
+        f"(php {shells['php']}, non-php {shells['non_php']}, evasion {shells['evasion']})"
     )
+    print(
+        f"  main php {shells['main_php']}: {shells['independent']} independent, "
+        f"{shells['heuristic_only']} heuristic-only"
+    )
+    print(f"  label sources: {shells['label_sources']}")
+    print(f"  languages: {shells['languages']}")
+    print(f"  groups: {shells['groups']}")
     print(f"  dropped: {shells['dropped']}")
-    print(f"  families: {shells['families']}")
-    print(f"  never scanned by the walker: {len(shells['unscannable'])}")
+    print(f"  per repo (seen/kept/dedup): {shells['per_repo']}")
     print(f"clean corpus: {clean['files']} files in {len(clean['projects'])} projects")
+    print(f"  projects: {clean['projects']}")
     print(f"  dropped: {clean['dropped']}")
+    print(f"  per project (seen/kept/dedup): {clean['per_project']}")
+    split = document["split"]
+    assert isinstance(split, dict)
     print(f"split seed {document['seed']}, dev fraction {document['dev_fraction']}")
-    print("\n| split | threshold | recall | clean flagged | FP rate | precision |")
+    for name in ("dev", "holdout"):
+        entry = split[name]
+        assert isinstance(entry, dict)
+        print(f"  {name} groups: {entry['group_sizes']}")
+        print(f"  {name} projects: {entry['project_sizes']}")
+
+    print("\ncontent-only score (primary)")
+    print("| split | threshold | recall | clean flagged | FP rate | precision |")
     print("| ----- | --------- | ------ | ------------- | ------- | --------- |")
     measurements = document["measurements"]
+    assert isinstance(measurements, dict)
     for name in ("dev", "holdout"):
-        for row in measurements[name]:
+        for row in measurements[name]["content"]:
             print(
                 f"| {name} | >={row['threshold']} | "
                 f"{row['recalled']}/{row['labelled_shells']} = {_share(row['recall'])} | "
                 f"{row['clean_flagged']}/{row['clean_files']} | "
                 f"{_share(row['false_positive_rate'])} | {_share(row['precision'])} |"
             )
+    print("\nfull score with context (secondary)")
+    print("| split | threshold | recall | clean flagged | FP rate |")
+    print("| ----- | --------- | ------ | ------------- | ------- |")
+    for name in ("dev", "holdout"):
+        for row in measurements[name]["context"]:
+            print(
+                f"| {name} | >={row['threshold']} | "
+                f"{row['recalled']}/{row['labelled_shells']} = {_share(row['recall'])} | "
+                f"{row['clean_flagged']}/{row['clean_files']} | "
+                f"{_share(row['false_positive_rate'])} |"
+            )
+
+    print("\nheuristic-only labels (circular, reported apart)")
+    for row in document["heuristic_only_measurements"]:
+        print(f"  >={row['threshold']}: {row['recalled']}/{row['labelled_shells']} recalled")
+
+    bias = document["context_bias"]
+    assert isinstance(bias, dict)
+    print(
+        f"\ncontext bias, independent shells: {bias['shells']['context_only_flagged']} "
+        f"cross medium only with context ({_share(bias['shells']['context_only_share'])})"
+    )
+    print(
+        f"context bias, clean holdout: {bias['clean']['context_only_flagged']} "
+        f"cross medium only with context"
+    )
+
+    evasion = document["evasion"]
+    assert isinstance(evasion, dict)
+    print(f"\nevasion set: {evasion['samples']} samples, groups {evasion['groups']}")
+    for row in evasion["measurements"]:
+        print(f"  >={row['threshold']}: {row['recalled']}/{row['labelled_shells']} recalled")
+
+    nonphp = document["non_php"]
+    assert isinstance(nonphp, dict)
+    print(f"\nnon-php set: {nonphp['samples']} samples, languages {nonphp['languages']}")
+    for row in nonphp["measurements"]:
+        print(f"  >={row['threshold']}: {row['recalled']}/{row['labelled_shells']} recalled")
+
     for name in ("dev", "holdout"):
         summary = document["misses"][name]
         print(f"\n{name} misses at medium: {summary['undetected']}")
         print(f"  by family: {summary['undetected_by_family']}")
+        print(f"  by group: {summary['undetected_by_group']}")
+    if "comparators" in document:
+        print(f"\ncomparators: {document['comparators']}")
     if "wordpress" in document:
         print(f"\nWordPress core checks: {document['wordpress']}")
 
@@ -459,7 +988,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         required=True,
         metavar="DIR",
-        help="collected PHP web shells (repeatable)",
+        help="collected web shells (repeatable)",
     )
     parser.add_argument(
         "--clean",
@@ -475,9 +1004,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--seed", type=int, default=20261210, help="split seed")
     parser.add_argument(
-        "--dev-fraction", type=float, default=0.7, help="share of families given to dev"
+        "--dev-fraction", type=float, default=0.7, help="share of groups given to dev"
     )
     parser.add_argument("--out", metavar="FILE", help="write the full report as JSON")
+    parser.add_argument(
+        "--manifest",
+        metavar="FILE",
+        help="write a corpus provenance manifest (sources, hashes, labels, split)",
+    )
+    parser.add_argument(
+        "--comparators",
+        action="store_true",
+        help="report which comparison scanners are installed and skip the rest",
+    )
     return parser
 
 
@@ -492,6 +1031,8 @@ def main(argv: list[str] | None = None) -> int:
         body = json.dumps(document, indent=2, sort_keys=True) + "\n"
         Path(args.out).write_text(body, encoding="utf-8")
         print(f"\nfull report written to {args.out}")
+    if args.manifest:
+        print(f"corpus manifest written to {args.manifest}")
     return 0
 
 

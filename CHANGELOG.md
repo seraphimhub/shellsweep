@@ -2,7 +2,7 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-13
 
 ### Added
 

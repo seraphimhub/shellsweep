@@ -229,8 +229,9 @@ class Walker:
         extensions: Allowed lowercase extensions (no dot). Empty means all.
         excludes: Directory names to prune.
         max_bytes: Skip files larger than this.
-        follow_symlinks: Follow symlinked directories (off by default; this is
-            what prevents symlink loops).
+        follow_symlinks: Follow symlinked files and directories (off by
+            default). When enabled, a directory already visited is skipped, so
+            a loop cannot make the walk run forever.
         sniff_binaries: Also emit media and archive files so the scanner can
             inspect their headers for embedded PHP.
         sniff_unknown: Read the first block of a file whose extension is not
@@ -247,15 +248,25 @@ class Walker:
     sniff_binaries: bool = True
     sniff_unknown: bool = True
     stats: WalkStats = field(default_factory=WalkStats)
+    #: Real paths of the directories already entered, so following a symlink
+    #: back to a parent cannot loop. It also keeps a symlink to a sibling from
+    #: scanning that tree twice.
+    _visited: set[str] = field(default_factory=set, init=False, repr=False)
 
     def walk(self) -> Iterator[FileEntry]:
         """Yield each scannable :class:`FileEntry` under the root."""
         root = self.root.resolve()
+        self._visited.clear()
         # ``os.scandir`` is markedly faster than ``Path.rglob`` on large trees
         # because it caches stat information from the directory read.
         yield from self._walk_dir(root)
 
     def _walk_dir(self, directory: Path) -> Iterator[FileEntry]:
+        real = os.path.realpath(directory)
+        if real in self._visited:
+            self.stats.skipped_symlink += 1
+            return
+        self._visited.add(real)
         try:
             entries = list(os.scandir(directory))
         except PermissionError:
@@ -275,7 +286,7 @@ class Walker:
             except OSError:
                 is_symlink = False
 
-            if entry.is_dir(follow_symlinks=False):
+            if entry.is_dir(follow_symlinks=self.follow_symlinks):
                 if name.startswith(".") and name in self.excludes:
                     self.stats.skipped_excluded += 1
                     continue
@@ -286,7 +297,8 @@ class Walker:
                 continue
 
             if is_symlink and not self.follow_symlinks:
-                # Skipping symlinks also makes symlink loops impossible.
+                # Off by default, so a link can neither escape the tree nor
+                # create a loop.
                 self.stats.skipped_symlink += 1
                 continue
 

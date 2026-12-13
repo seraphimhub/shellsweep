@@ -2,6 +2,17 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
+## [Unreleased]
+
+### Fixed
+
+- **`--follow-symlinks` now follows directory links.** The walker tested
+  `is_dir(follow_symlinks=False)`, so a symlinked directory fell through to the
+  file check, which is false for a directory, and was dropped whether or not
+  the flag was set. Only file symlinks were followed. A visited directory is
+  now tracked by its real path, so a link back to a parent is skipped instead
+  of looping.
+
 ## [0.2.2] - 2026-12-13
 
 A pass over five false positives found on a clean tree. Each one stays

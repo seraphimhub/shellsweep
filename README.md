@@ -129,7 +129,7 @@ Useful flags:
 | `--ext LIST` | Scan only these extensions, e.g. `php,js`. |
 | `--exclude LIST` | Extra directory names to prune. |
 | `--max-size BYTES` | Skip files larger than this (default 2 MiB). |
-| `--follow-symlinks` | Follow symlinked directories (off by default). |
+| `--follow-symlinks` | Follow symlinked files and directories (off by default). |
 | `--no-context` | Disable location, filename, permission, and magic-byte checks. |
 | `--json` | Emit the JSON document instead of the table. |
 | `--sarif` | Emit SARIF 2.1.0. |
@@ -483,7 +483,9 @@ look-alikes that trigger the same rules without being executable.
   hops can still be missed.
 - Comments are ignored in PHP files only. A shell signature quoted in a JSP or
   ASP comment is still scored.
-- Symlinks are skipped by default to avoid loops; `--follow-symlinks` opts in.
+- Symlinks are skipped by default. `--follow-symlinks` follows both file and
+  directory links, and a directory already visited by its real path is skipped,
+  so a link back to a parent cannot make the walk loop or scan a tree twice.
 - Files over 2 MiB are skipped unless `--max-size` raises the limit.
 - A file with no known extension is judged by its first 512 bytes. A shell that
   puts its open tag past that window is skipped. An explicit `--ext` list turns

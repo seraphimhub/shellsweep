@@ -417,6 +417,39 @@ def test_walker_skips_symlinks(make_tree, ruleset: RuleSet) -> None:
     assert {finding.path for finding in result.findings} == {"real.php"}
 
 
+def test_walker_follows_symlinked_directories(tmp_path, ruleset: RuleSet) -> None:
+    """``--follow-symlinks`` has to cover directory links, not just file links."""
+    root = tmp_path / "root"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    (outside / "ext.php").write_text("<?php system($_GET['c']);\n", encoding="utf-8")
+    try:
+        (root / "linked").symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks unsupported on this platform")
+
+    assert scan(root, ruleset=ruleset, min_score=1).findings == []
+
+    followed = scan(root, ruleset=ruleset, min_score=1, follow_symlinks=True)
+    assert {finding.path for finding in followed.findings} == {"linked/ext.php"}
+
+
+def test_walker_follow_symlinks_terminates_on_a_loop(tmp_path, ruleset: RuleSet) -> None:
+    """A link back to the root must be skipped instead of walked forever."""
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "real.php").write_text("<?php system($_GET['a']);\n", encoding="utf-8")
+    try:
+        (root / "loop").symlink_to(root, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks unsupported on this platform")
+
+    result = scan(root, ruleset=ruleset, min_score=1, follow_symlinks=True)
+    assert {finding.path for finding in result.findings} == {"real.php"}
+    assert result.stats.skipped_symlink >= 1
+
+
 def test_walker_skips_oversized_files(make_tree, ruleset: RuleSet) -> None:
     root = make_tree({"big.php": "<?php system($_GET['a']);\n" + "x" * 5000})
     result = scan(root, ruleset=ruleset, min_score=1, max_bytes=100)

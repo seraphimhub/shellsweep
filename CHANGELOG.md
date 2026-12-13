@@ -2,7 +2,7 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
-## [Unreleased]
+## [0.2.2] - 2026-12-13
 
 A pass over five false positives found on a clean tree. Each one stays
 reported when the file really is a shell.

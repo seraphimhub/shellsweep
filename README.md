@@ -451,29 +451,94 @@ These are stable so the tool can run from cron or CI without parsing output.
 
 ## Benchmarks
 
-Measured on a local corpus, not a guarantee:
+Measured on 2026-12-14 with shellsweep 0.3.0, seed `20261210`, dev fraction
+0.7. The run manifest is `benchmarks/corpus-manifest-2026-12-14.json`, SHA256
+`c4d46b14223ee336b0d400c1d92c7e0edf6b71571bb324e0a5c8a5edfebac82d`; the full
+report stays outside the repository.
 
-| Corpus | Files scanned | Reported at ≥25 | ≥40 | ≥60 (high) |
+The shell corpus holds 1094 samples after dedup: 669 PHP and 425 in other
+languages, plus 18 from the LandGrey bypass set (8 PHP, 6 ASP, 4 JSP) that are
+measured apart. Dedup drops exact byte duplicates only; a re-encoded copy of
+the same shell stays. The clean corpus holds 38371 files from five projects.
+
+The split is by source subfolder, such as `tennc-webshell/php` or
+`blackarch-webshells/php`, not by family. One family can appear on both sides.
+The holdout has 86 PHP shells, and 60% of them come from one group. Its clean
+side has two projects, matomo and laravel. With 86 samples the confidence
+interval is wide; read these numbers as a range, not a point.
+
+### Holdout, content score
+
+| Threshold | Recall | Clean flagged | FP rate |
+| --- | --- | --- | --- |
+| ≥25 (medium) | 77/86 = 89.5% | 31/11667 | 0.27% |
+| ≥40 | 67/86 = 77.9% | 7/11667 | 0.06% |
+| ≥60 (high) | 62/86 = 72.1% | 0/11667 | at most 0.026% |
+
+At ≥60 no clean file is flagged. For zero events the interval is one-sided:
+0 out of 11667 gives a 95% upper bound of 0.026%.
+
+FP rate is the main measure. It does not depend on how many shells the corpus
+holds; precision does. Here the ratio is 86 shells to 11667 clean files, about
+1:136, so precision at ≥25 is 71.3%. A corpus with a higher share of shells
+gives higher precision at the same FP rate.
+
+### All kept samples
+
+| Bucket | Samples | ≥25 | ≥40 | ≥60 |
 | --- | --- | --- | --- | --- |
-| Public PHP web shell collections | 2035 | 906 | 787 | 615 |
-| WordPress 6.8.2 core + bundled Akismet | 2912 | 8 | 1 | 0 |
+| Independent PHP, dev + holdout | 288 | 269 (93.4%) | 249 (86.5%) | 227 (78.8%) |
+| Heuristic-only labels | 373 | 238 (63.8%) | 184 (49.3%) | 130 (34.9%) |
+| Non-PHP, all languages | 415 | 209 (50.4%) | 125 (30.1%) | 79 (19.0%) |
+| LandGrey bypass set | 18 | 4 (22.2%) | 3 (16.7%) | 0 |
+| All kept | 1094 | 720 (65.8%) | 561 (51.3%) | 436 (39.8%) |
 
-These counts come from a run with the PHP rules only. The JSP, ASPX, and CGI
-rules, the comment handling, and the sanitizer check are newer and were not
-part of that measurement.
+Heuristic-only labels are circular: the label comes from the same heuristics
+the scanner uses, so that row measures agreement, not detection. The non-PHP
+rules are weaker than the PHP rules. The bypass set has 18 samples from one
+repository, and none of them reach high.
 
-On the clean tree that is 8 files (0.3%) reaching medium and none reaching
-high, which is the point of the scoring model: WordPress core, the libraries it
-bundles, and a bundled plugin all stay under the level that would wake someone
-up. The shell corpus is a mixed collection of samples in several languages, so
-its counts are an upper bound on the shells it holds rather than a per-file
-detection rate.
+On the clean side, all 38371 files: 106 flagged at ≥25 (0.28%), 21 at ≥40
+(0.05%), and 2 at ≥60 (0.005%).
+
+### Holdout recall by family
+
+| Family | ≥25 | ≥40 | ≥60 |
+| --- | --- | --- | --- |
+| b374k | 3/3 | 2/3 | 1/3 |
+| c99 | 21/22 | 21/22 | 20/22 |
+| godzilla | 4/4 | 0/4 | 0/4 |
+| phpspy | 3/3 | 3/3 | 3/3 |
+| r57 | 11/12 | 10/12 | 10/12 |
+| upfile | 30/36 | 26/36 | 24/36 |
+| wso | 5/6 | 5/6 | 4/6 |
+
+Context signals cannot be measured on this corpus. The files are downloads,
+with no site around them, so neighbour and deployment-path signals are absent.
+The tables report the content score. The full score with context keeps the same
+holdout recall and flags 28 more clean holdout files at ≥25.
+
+Git commits pin the four shell repositories and the laravel and symfony trees;
+SHA256 pins the wordpress, matomo, and phpmyadmin archives. The manifest
+records both.
 
 Reproduce with:
 
 ```bash
-shellsweep hunt /path/to/shell-samples --json --min-score 25
-shellsweep hunt /path/to/wordpress --json --min-score 25
+CORPUS=/path/to/corpus
+PYTHONPATH=src python tools/benchmark.py \
+  --shells "$CORPUS/shells/tennc-webshell" \
+  --shells "$CORPUS/shells/blackarch-webshells" \
+  --shells "$CORPUS/shells/johntroony-php-webshells" \
+  --shells "$CORPUS/shells/landgrey-bypass" \
+  --clean "$CORPUS/clean/wordpress-6.8.2" \
+  --clean "$CORPUS/clean/phpmyadmin-5.2.3" \
+  --clean "$CORPUS/clean/matomo-6.0.0" \
+  --clean "$CORPUS/clean/laravel-framework-13.46.0" \
+  --clean "$CORPUS/clean/symfony-8.2.1" \
+  --wordpress "$CORPUS/clean/wordpress-6.8.2" \
+  --seed 20261210 --dev-fraction 0.7 \
+  --manifest "$CORPUS/manifest.json" --out "$CORPUS/report.json"
 ```
 
 The sample corpus is kept outside this repository. It contains real malware and
@@ -499,8 +564,7 @@ look-alikes that trigger the same rules without being executable.
 - `--wordpress` needs network access to `api.wordpress.org`. Without it the rest
   of the scan still runs.
 - Rules are tuned against a clean WordPress tree, which costs recall at the
-  margin: of the 2035 samples, 12 files reported at ≥25 by an earlier build
-  now score below it (one of them used to reach ≥40).
+  margin: some files reported at ≥25 by an earlier build now score below it.
 - The non-PHP flow check follows one intermediate variable within six lines.
   A value passed through a helper function, an array field, or more variable
   hops can still be missed.

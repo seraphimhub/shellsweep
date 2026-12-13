@@ -1,0 +1,80 @@
+name: Missed detection
+description: A shell or backdoor was not reported (or scored too low).
+title: "[missed-detection]: "
+labels: [missed-detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A detection gap is not a vulnerability, but it is the second most
+        useful report we get. **Never attach live malware.** Describe the
+        shape, give a SHA-256, and link a public source if there is one. If
+        the sample is private, a synthetic look-alike with the same
+        construct and no working payload is even better.
+  - type: input
+    id: version
+    attributes:
+      label: shellsweep version
+      description: Output of `shellsweep --version`.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: install
+    attributes:
+      label: How it was installed
+      placeholder: "pipx install shellsweep"
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: hash
+    attributes:
+      label: SHA-256 of the sample
+      placeholder: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: What happened
+      options:
+        - Not reported at all (below --min-score)
+        - Reported, but at a lower level than expected
+        - Reported only with --no-context (content alone was too weak)
+    validations:
+      required: true
+  - type: textarea
+    id: shape
+    attributes:
+      label: Sample shape
+      description: |
+        Language, family or panel name, and the construct that should have
+        scored (e.g. "PHP, Behinder-style, base64 blob passed to eval through
+        a helper function"). For a public sample, link the repository or
+        article. Do not paste working payloads.
+      placeholder: "PHP, obfuscated, string-concatenated decoder alias fed to eval"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Where it was found
+      description: Upload directory, cache, renamed extension, polyglot media, archive member, etc.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I did not attach live malware; only a hash, a description, or a non-executable look-alike.
+          required: true
+        - label: I checked that the file was actually scanned (correct extension or `--ext`, not skipped by size).
+          required: true

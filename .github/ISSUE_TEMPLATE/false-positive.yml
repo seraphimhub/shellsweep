@@ -1,0 +1,76 @@
+name: False positive
+description: A legitimate file was reported as suspicious.
+title: "[false-positive]: "
+labels: [false-positive]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for a false-positive report. It is the most useful kind of
+        signal we get: a finding on real code tells us a rule is too broad.
+        **Do not attach the file itself** if it contains private code - paste
+        only the minimal excerpt that triggers the rule.
+  - type: input
+    id: version
+    attributes:
+      label: shellsweep version
+      description: Output of `shellsweep --version`.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: install
+    attributes:
+      label: How it was installed
+      placeholder: "pipx install shellsweep"
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      description: The full command line, including flags.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: path
+    attributes:
+      label: Reported path
+      description: Path as printed by shellsweep (relative to the scan root).
+      placeholder: "wp-content/themes/…/functions.php"
+    validations:
+      required: true
+  - type: textarea
+    id: excerpt
+    attributes:
+      label: Excerpt that triggered the rule
+      description: |
+        Copy the matching line(s) from `shellsweep hunt … -v`. Strip secrets,
+        tokens and private business logic; keep the construct intact.
+      render: php
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this file is legitimate
+      description: Framework, plugin, or pattern that makes the call safe.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      placeholder: "This file should not be reported, or should score below 25."
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I ran the command with the current release and the finding still appears.
+          required: true
+        - label: I did not attach live malware, credentials, or full private source files.
+          required: true

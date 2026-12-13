@@ -2,6 +2,16 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
+## [Unreleased]
+
+### Added
+
+- **A cached update notice.** After an interactive run, `shellsweep` asks PyPI
+  whether a newer release exists, at most once every 24 hours, and prints the
+  upgrade commands on stderr. It is skipped when stderr is not a terminal,
+  under CI, or when `SHELLSWEEP_NO_UPDATE_CHECK=1` is set. `--check-update`
+  forces a check now and `--no-update-check` skips it for one run.
+
 ## [0.2.3] - 2026-12-13
 
 ### Fixed

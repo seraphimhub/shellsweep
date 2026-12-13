@@ -14,7 +14,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import __version__
+from . import __version__, update
 from .exposed import baseline as exposed_baseline
 from .exposed import check_paths as check_exposed
 from .hunt import cms, logs
@@ -38,6 +38,21 @@ PROG = "shellsweep"
 #: is at or above the chosen one.
 LEVEL_RANK = {"low": 1, "medium": 2, "high": 3}
 CONFIDENCE_LEVEL = {"confirmed": "high", "likely": "medium", "possible": "low"}
+
+
+def _add_update_flags(parser: argparse.ArgumentParser) -> None:
+    """Add the opt-out and force-check flags shared by both subcommands."""
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--check-update",
+        action="store_true",
+        help="check PyPI for a newer release now and print the result",
+    )
+    group.add_argument(
+        "--no-update-check",
+        action="store_true",
+        help="skip the cached release check after this run",
+    )
 
 
 def _fail_on_argument(parser: argparse.ArgumentParser) -> None:
@@ -178,6 +193,7 @@ def _add_hunt_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
         help="compare against a baseline and report only new or worsened findings",
     )
     _fail_on_argument(hunt)
+    _add_update_flags(hunt)
 
 
 def _add_exposed_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -272,6 +288,7 @@ def _add_exposed_parser(subparsers: argparse._SubParsersAction[argparse.Argument
         help="show the matched evidence for every result",
     )
     _fail_on_argument(exposed)
+    _add_update_flags(exposed)
 
 
 def _parse_list(value: str | None) -> frozenset[str] | None:
@@ -521,11 +538,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "hunt":
-        return run_hunt(args)
-    if args.command == "exposed":
-        return run_exposed(args)
-    parser.print_help(sys.stderr)
-    return EXIT_ERROR
+        code = run_hunt(args)
+    elif args.command == "exposed":
+        code = run_exposed(args)
+    else:
+        parser.print_help(sys.stderr)
+        return EXIT_ERROR
+    # A usage error is not the moment to talk about updates, and --list-rules
+    # is a local inspection that should stay offline.
+    if code != EXIT_ERROR and not getattr(args, "list_rules", False):
+        update.maybe_notify_update(
+            force=args.check_update,
+            enabled=not args.no_update_check,
+        )
+    return code
 
 
 if __name__ == "__main__":  # pragma: no cover

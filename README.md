@@ -69,6 +69,25 @@ pipx install -e .
 An editable install reads `src/` directly, so a `git pull` shows up without
 reinstalling. A plain `pip install .` copies the code once and stays behind.
 
+### Update notices
+
+After an interactive run, `shellsweep` checks PyPI for a newer release at most
+once a day and prints a hint on stderr:
+
+```text
+Update available: shellsweep 0.2.4 (installed 0.2.3)
+Upgrade: pipx upgrade shellsweep  or  pip install --upgrade shellsweep
+```
+
+The check never writes to stdout, so `--json` and `--sarif` stay clean. It is
+skipped when stderr is not a terminal, under CI, and when
+`SHELLSWEEP_NO_UPDATE_CHECK=1` is set. The cached answer lives in
+`$XDG_CACHE_HOME/shellsweep/update.json` (or `~/.cache/shellsweep/update.json`)
+and contains only a timestamp and a version string. It sends one HTTPS `GET`
+to `pypi.org` and no other data. Both subcommands accept `--no-update-check`
+to skip the check for one run and `--check-update` to query PyPI now, ignoring
+the cache and the terminal guard.
+
 From a source checkout you can also run it in place, without installing:
 
 ```bash
@@ -140,6 +159,8 @@ Useful flags:
 | `--wp-locale LOCALE` | Locale for the checksum lookup (default `en_US`). |
 | `--baseline FILE` | Write current findings as a baseline. |
 | `--diff FILE` | Report only new or worsened findings compared with a baseline. |
+| `--check-update` | Query PyPI for a newer release now, ignoring the cache and terminal guard. |
+| `--no-update-check` | Skip the cached release check after this run. |
 
 ### Check a domain for exposed files
 
@@ -204,6 +225,8 @@ seconds. A `404` or a `403` is an answer about the path, so it is never retried.
 | `--diff FILE` | Report only exposures that are new or worse than in a baseline. |
 | `-v` | Show the matched evidence for every result. |
 | `--fail-on LEVEL` | Exit 1 only for results at `low`, `medium`, or `high` (default `low`). |
+| `--check-update` | Query PyPI for a newer release now, ignoring the cache and terminal guard. |
+| `--no-update-check` | Skip the cached release check after this run. |
 
 A `confirmed` result counts as high, a `likely` result as medium, and a
 `possible` result as low, so `--fail-on high` makes CI fail only on confirmed

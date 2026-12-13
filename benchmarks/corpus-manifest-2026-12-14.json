@@ -1,6 +1,64 @@
 {
   "dev_fraction": 0.7,
-  "generated": "2026-12-14T05:37:30+0700",
+  "generated": "2026-12-14T06:48:39+0700",
+  "rejected_labels": [
+    {
+      "language": "jsp",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete jsp code block",
+      "relative": "jsp/cat/1.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "jsp",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete jsp code block",
+      "relative": "jsp/cat/5.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "php",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete php code block",
+      "relative": "php/PHPshell/NIX REMOTE WEB-SHELL v.0.5 alpha Lite Public Version/NIX REMOTE WEB-SHELL2.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "php",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete php code block",
+      "relative": "php/PHPshell/PHPRemoteView/PHPRemoteView.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "php",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete php code block",
+      "relative": "php/PHPshell/ctt_sh/ctt_sh.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "php",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete php code block",
+      "relative": "php/PHPshell/gfs_sh/gfs_sh2.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "php",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete php code block",
+      "relative": "php/PHPshell/\u3010r57\u3011/r57.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "php",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete php code block",
+      "relative": "php/p2j/11.jpg",
+      "repo": "tennc-webshell"
+    }
+  ],
   "samples": [
     {
       "evasion": false,
@@ -5089,32 +5147,10 @@
       "family": "unlabelled",
       "label_source": "collection",
       "language": "jsp",
-      "relative": "jsp/cat/1.jpg",
-      "repo": "tennc-webshell",
-      "sha256": "034d8af2d6af499e0ceb89d9548694898facb2c4188bcccadeda2e041f4abf6a",
-      "size": 196255,
-      "split": "n/a"
-    },
-    {
-      "evasion": false,
-      "family": "unlabelled",
-      "label_source": "collection",
-      "language": "jsp",
       "relative": "jsp/cat/2.jpg",
       "repo": "tennc-webshell",
       "sha256": "dfaf3fd3dbca8b8c5e953b34ad8fb7895636d11e628a9fa2eb0dc9a5ce5e369f",
       "size": 167072,
-      "split": "n/a"
-    },
-    {
-      "evasion": false,
-      "family": "unlabelled",
-      "label_source": "collection",
-      "language": "jsp",
-      "relative": "jsp/cat/5.jpg",
-      "repo": "tennc-webshell",
-      "sha256": "9f1317fb23d8f520c61935c6008ed52b81d95bd3b2dfed56248bda499cbe1152",
-      "size": 323702,
       "split": "n/a"
     },
     {
@@ -7209,17 +7245,6 @@
     },
     {
       "evasion": false,
-      "family": "unlabelled",
-      "label_source": "collection",
-      "language": "php",
-      "relative": "php/PHPshell/NIX REMOTE WEB-SHELL v.0.5 alpha Lite Public Version/NIX REMOTE WEB-SHELL2.jpg",
-      "repo": "tennc-webshell",
-      "sha256": "62a84233a750276d8b040f8bb9aeb57f25593d3824aceaea5fbd4fab10381f5b",
-      "size": 151395,
-      "split": "n/a"
-    },
-    {
-      "evasion": false,
       "family": "heuristic:exec,extract,fputs,fsockopen,fwrite,include,mail,system",
       "label_source": "collection",
       "language": "php",
@@ -7238,17 +7263,6 @@
       "repo": "tennc-webshell",
       "sha256": "3c9b4a962ecc4545922cf9055fbed2b85d91ff8b7f29db40fbf903bef69f8836",
       "size": 24678,
-      "split": "n/a"
-    },
-    {
-      "evasion": false,
-      "family": "unlabelled",
-      "label_source": "collection",
-      "language": "php",
-      "relative": "php/PHPshell/PHPRemoteView/PHPRemoteView.jpg",
-      "repo": "tennc-webshell",
-      "sha256": "827e70bacec8216bf73ee93e24d37a9e6d74555b6417eb122299b5ce6e770774",
-      "size": 27388,
       "split": "n/a"
     },
     {
@@ -7297,17 +7311,6 @@
     },
     {
       "evasion": false,
-      "family": "unlabelled",
-      "label_source": "collection",
-      "language": "php",
-      "relative": "php/PHPshell/ctt_sh/ctt_sh.jpg",
-      "repo": "tennc-webshell",
-      "sha256": "1feaec97cc9bec1d73c9d36bec2a723dbcb4e311d161924a3722f5f45b522270",
-      "size": 136562,
-      "split": "n/a"
-    },
-    {
-      "evasion": false,
       "family": "heuristic:base64_decode,eval,exec,fputs,fsockopen,fwrite,mail,passthru,popen,shell_exec,strrev,system",
       "label_source": "collection",
       "language": "php",
@@ -7315,17 +7318,6 @@
       "repo": "tennc-webshell",
       "sha256": "c8df75173ff2c9fae9980b311fbf23740b47481aec2175218d7ea99db5c31770",
       "size": 64548,
-      "split": "n/a"
-    },
-    {
-      "evasion": false,
-      "family": "unlabelled",
-      "label_source": "collection",
-      "language": "php",
-      "relative": "php/PHPshell/gfs_sh/gfs_sh2.jpg",
-      "repo": "tennc-webshell",
-      "sha256": "3e5e9ccf5c2019040eaa9f2e9b58065bd70be3e8bab7a39073478c5137c7c5a8",
-      "size": 152730,
       "split": "n/a"
     },
     {
@@ -7491,17 +7483,6 @@
       "repo": "tennc-webshell",
       "sha256": "5d07fdfee2dc6d81da26f05028f79badd10dec066909932129d398627b2f4e94",
       "size": 98533,
-      "split": "dev"
-    },
-    {
-      "evasion": false,
-      "family": "r57",
-      "label_source": "path",
-      "language": "php",
-      "relative": "php/PHPshell/\u3010r57\u3011/r57.jpg",
-      "repo": "tennc-webshell",
-      "sha256": "a9d5c4f16944d4ab8a49fec8828a9938650e321258efbeb1200dd6b4c5ff4a8c",
-      "size": 93693,
       "split": "dev"
     },
     {
@@ -8459,17 +8440,6 @@
       "repo": "tennc-webshell",
       "sha256": "451a93dcb057d97a341619b55fdd14eb75b0b79468860d1e7c8a575f649031b8",
       "size": 25066,
-      "split": "n/a"
-    },
-    {
-      "evasion": false,
-      "family": "unlabelled",
-      "label_source": "collection",
-      "language": "php",
-      "relative": "php/p2j/11.jpg",
-      "repo": "tennc-webshell",
-      "sha256": "789fe74ec302a0d20523b606f4f93fe0bc4c7bfbedac74d7255ced8bec484939",
-      "size": 60990,
       "split": "n/a"
     },
     {
@@ -12041,6 +12011,28 @@
       "family": "",
       "label_source": "unlabelled",
       "language": "unknown",
+      "relative": ".agents/resume",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "a586348f16cf09f6aba6f24c65ab7b437b54fdc4594f257e4fa94c47918662ae",
+      "size": 188,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": ".agents/setup",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "5f6593801c0c26aa406370c940d4f8704cf06e07424015cc78cd0a7c341140fb",
+      "size": 2920,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
       "relative": ".amp/services.yaml",
       "repo": "laravel-framework-13.46.0",
       "sha256": "e3b356016e64a3de706bcb1ba9f1a089cde1620f5f9a01abcd427c510b217811",
@@ -13838,6 +13830,17 @@
       "repo": "laravel-framework-13.46.0",
       "sha256": "4b7092c55ab006ca35a0201bbfe480d4ead472f218b82962f2acdfad41e8d9ef",
       "size": 1031,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Cache/Console/stubs/cache.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "fbb4665e5a977e71df4e74ec75b3c06ca4f17ad0de7138fe9786639189978e77",
+      "size": 873,
       "split": "holdout"
     },
     {
@@ -18101,6 +18104,17 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Database/Console/Factories/stubs/factory.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "10a3b37ba77168626f9147f884f5e11e1b6820f2a2aad1a8b964d0fbd5fc5c31",
+      "size": 405,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Illuminate/Database/Console/Migrations/BaseCommand.php",
       "repo": "laravel-framework-13.46.0",
@@ -18260,6 +18274,17 @@
       "repo": "laravel-framework-13.46.0",
       "sha256": "eb62efd954921c190639b21ba1ca048ed393b4badde1e0bb3ee5c02c90c77d93",
       "size": 371,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Database/Console/Seeds/stubs/seeder.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "c7bab755076250d670de11954d2c313cc7a3c8a888615a8ec84cfb23c169461e",
+      "size": 265,
       "split": "holdout"
     },
     {
@@ -20020,6 +20045,39 @@
       "repo": "laravel-framework-13.46.0",
       "sha256": "6540841870315e94c99ef9d9afee001a6966951b297a32009632cad7d7bc593b",
       "size": 26962,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Database/Migrations/stubs/migration.create.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "252a7b4dd100c7787da12e1005e6a85d1bc513e82e9ae2ca961dbfae8c2b7e9a",
+      "size": 539,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Database/Migrations/stubs/migration.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "7e5295f8c7a729631fd295669f5e44f3ce2437eec905b27d4d7c426d33b1f1c5",
+      "size": 376,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Database/Migrations/stubs/migration.update.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "c3e170f6d3fa4cf7def8bc8e0fa4b893c4e7307455225601f5d5b5c17e69719b",
+      "size": 542,
       "split": "holdout"
     },
     {
@@ -22072,6 +22130,622 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/api-routes.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "87adb4d7a0e26413e9909a34a0e6469d00f60c4477e1bc0fb48984d13e29f70c",
+      "size": 186,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/broadcasting-routes.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "866cf047ba7329c6ff013fefcfa05c81dd4afa1fd1ae3dbe7d881f2d41f04d60",
+      "size": 169,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/cast.inbound.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "6909f8c50de18b72266a0d565547123e500d372a88f822a5a8ec390789eaed36",
+      "size": 441,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/cast.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "cd1a7778d0e9d1e2b3d2544c2c9f65341c068523ee9f9d81c91a6b4e79aa2871",
+      "size": 655,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/channel.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "267e49a0891a1da96e4ebab60f34aa75884ae374ff4e08215494453b9c53df2d",
+      "size": 354,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/class.invokable.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "ce9b72b92a365822aa660d03a5612458f2932528524d46ededabffb92ea2fa76",
+      "size": 277,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/class.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "ba6ec7786cfe4ae784ebc9e026a135aed47d2529e1d2d851ebede8aedaea2e65",
+      "size": 166,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/config.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "1a94949f78fa45d8a7c6624dfbf67ea0d76bb1a8f0c66039fe16da311f586468",
+      "size": 26,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/console.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "d78384403f0ff42fd33350f36fb025d3cf3e8411a1094fe1bb44b4b4c5352bdc",
+      "size": 370,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/enum.backed.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "4c67a9e904c5babd54d1813fdfc80e29ebddc9a9b18ee77e7b33af2b07388362",
+      "size": 75,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/enum.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "859595193f76d096a30308ca1eeef3c1dc4a76ceb3251d083c11218c21e4fbae",
+      "size": 63,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/event.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "e76cd03f629d475d81699a38540e7400f013fd3561537462f783fdfac1248ab5",
+      "size": 790,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/exception-render-report.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "622976196755b895bd5d899de00c4d9b1183d21fd1fbc9f2c09978d6e5197bc1",
+      "size": 397,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/exception-render.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "11a6eb7ce13451bdbb7b3e0bf9f9375efade1aae0311e46fe6f15bb0d7f534a4",
+      "size": 293,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/exception-report.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "663767e7aa324cb10cdfe51ce699184c7a3af08011bb1d5e999af5e61e6ae2bd",
+      "size": 194,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/exception.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "5a94f1716fba6440931a499be4092a7aafbc7c4dcb495661c40be973e2c6d0ed",
+      "size": 98,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/interface.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "afcb0f1ef4ac2a46c9596f1cd1c6bdbc1679e891db7b52fc53692a6ddd865cdf",
+      "size": 68,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/job.batched.queued.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "d009753ef98c1b0e9d3a08aa189be572033ee6b509b937b8b494f9b16414fdc2",
+      "size": 557,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/job.middleware.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "aa173920fe30caeea6cc90873f10df4b2e1563142ce3d2669207f34a6bb14858",
+      "size": 263,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/job.queued.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "000016581d6baf00136bf15b01def470831c4fa46416eb2b06bfca99e764299a",
+      "size": 394,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/job.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "bf2389722bcdc2e81cbed1415881db3446b8f603c9731b3ad26530ca8cdfb901",
+      "size": 331,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/listener.queued.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "80b8a2e18c7b86afc6cf15880c804b58dc909a3bacb3cda5cb97b97378b0b696",
+      "size": 415,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/listener.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "2e8c4a167161af7e5d81f5f5415a4ecdeb2cc8c6b3396907fc8993d606f2d8f3",
+      "size": 363,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/listener.typed.queued.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "eb8e4692cfbf2d896b3b037ee36d22151e8b9bf223af24f180a5ab1d18157d12",
+      "size": 446,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/listener.typed.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "fefc4dbf1b9f825fcb433bbafc27bd7028bb393898474a057a9728f902942c82",
+      "size": 394,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/mail.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "ecbd35735a390397887ae35618d0afb862d88c3f723e1ebd159971a330c9cdcd",
+      "size": 1028,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/maintenance-mode.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "ddc6612072dfc3dac360acd71257877ed06401d30d169e87f1e357cdb2678546",
+      "size": 2807,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/markdown-mail.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "12cbb55f1d56d3f8ac6e27ba49e08133f595b5dad7996d9ea035d75bfe797cf9",
+      "size": 1033,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/markdown-notification.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "a24ce2b6acdc342211b0f83f6dfa903cd4968de03d2886e5008547517a2c8569",
+      "size": 1008,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/model.morph-pivot.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "54cdcc8da8dffe7362bf0f5cf6b85d54d431aa5d396ad2c2dc6912b9194a77b3",
+      "size": 139,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/model.pivot.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "836343cb8e65126778dd58e361045a7d19a7619aea947e2c7690e3198db17aa3",
+      "size": 160,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/model.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "0997fa765c65a3941a6d434c4e13ca041caf4649453553b55d058caffc122279",
+      "size": 150,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/notification.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "8b986f7b1fcf2a8f39c42505406a22691ef4b42217b84402957f74ac116d44fd",
+      "size": 1157,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/observer.plain.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "e5781761a7ab039d766d8614cf10153a67a4542478f4004c5ebd40e6ad563dfe",
+      "size": 64,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/observer.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "8d4ec14a3ea26af8abc28c9f11ef3f484bc1de4e272c8add8e6fb10faa4e8b67",
+      "size": 872,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/pest.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "73e4a6509f3ef4cb04b53f7b2a40e31d8d52ff3b9c25bc8dc5b5d0d15d1211e7",
+      "size": 109,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/pest.unit.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "cbdfad0e19a44ecfda57f56f08392bf228873e71e37134ecf6720cb5bb007c6c",
+      "size": 71,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/policy.plain.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "fdfab9ed1d90cc3d2cf4fb386eeb1cf1bbc1e2ee1d39dc09f3b1ca652e932c24",
+      "size": 199,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/policy.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "1dec785fb0e124ac69e9eef13d028660baccf40b6dc081989a6dbd303388f940",
+      "size": 1440,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/provider.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "c0c068582b9e06688b31283b0da7369b86b70d3416ff3125b8470073d6cd61fe",
+      "size": 324,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/request.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "4c4198ed7d9feb393ccc2781fea5e343c4285426a1a244d0d91c464184b3777f",
+      "size": 565,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/resource-collection.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "e419c3d258c6be6139642c6454070aa6551074ad59b02d51e62b3f814fbe7de2",
+      "size": 395,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/resource-json-api.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "331513beb4fecde6b0c64d0ba53b6a29b87a9f4b6be7064d54272d6b665a3abe",
+      "size": 342,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/resource.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "33456f4879354fc07dc077a096d9c2663cc8a3e3d016191ac977f7f2dcc8ffaf",
+      "size": 368,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/routes.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "e250cbbfa8051521c53fe48e030a65b97eb39370c5b080320e8ca12f49fcddc6",
+      "size": 59,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/rule.implicit.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "3dad67186de53e0a8653fcc6a46361b802eff7517bd78ecdb4ee97cd599ef83b",
+      "size": 567,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/rule.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "6ba03c31cad10098f8aa82f707816c5e581c0feccc23e080234078b57bd9d7c2",
+      "size": 443,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/scope.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "ccc7d0344e9c8aae55062da9e2fb8c3c4aebb931f9af8dd6991be009b769eaca",
+      "size": 358,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/test.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "98eb3a8e8c9705271168e225b1ee23e0b47bacfd268a05f8029988eed882f1f7",
+      "size": 373,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/test.unit.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "c216ef6db91af98d1ab0f2562db0145b1fffb656bcc522525d93c22958650946",
+      "size": 243,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/trait.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "2689a913217662292657ead667b1fafe99cc286600738afeeb3b42d9ffdf2672",
+      "size": 64,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/view-component.inline.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "b0d2cf103c9c13cbef65c608b4b74ca230bd5ad5d9edcf2733ae3795c35c3aef",
+      "size": 429,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/view-component.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "3c8b6d00415689c34d598648eb255c55b69176e537c32d512c42a5f9699acc7d",
+      "size": 436,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/view-mail.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "2f17bab97e964d4106ea77840ff3acaee5177e08ee3687ae539c5a009d339729",
+      "size": 1029,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/view.pest.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "b9b875b25bab322d312523f9919b7a33d01f73ccdc2b665a70ae87a8a5a74b48",
+      "size": 136,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/Console/stubs/view.test.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "9cf0fbff02863648ffe1267ffb021bd737c99bb0436368141e7856a3a4d48a22",
+      "size": 314,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Illuminate/Foundation/DevCommand.php",
       "repo": "laravel-framework-13.46.0",
@@ -23936,6 +24610,17 @@
       "repo": "laravel-framework-13.46.0",
       "sha256": "ec1399644c7f239a1e47765d2c5d2054b4c859c4ea4aec9d2583791f1a1472c2",
       "size": 723,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Foundation/stubs/facade.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "3b8f9c966e1fa2095c4c92fce25729f551f76e3999a482e8fec7d1fc73d1f311",
+      "size": 306,
       "split": "holdout"
     },
     {
@@ -25900,6 +26585,17 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Notifications/Console/stubs/notifications.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "f016897c1ec127ac3d10dc5160e5b9c4692c36dfd718936dcfc096c230e93d53",
+      "size": 726,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Illuminate/Notifications/DatabaseNotification.php",
       "repo": "laravel-framework-13.46.0",
@@ -27082,6 +27778,39 @@
       "repo": "laravel-framework-13.46.0",
       "sha256": "e3545817fdd7cffdaa0f1ce51aae2837b1bbf8417d82e2dc4e5ee4f00a108ce4",
       "size": 15834,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Queue/Console/stubs/batches.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "261a2d560e00b331132563722e1e3dffe0109c5f8cb2268ed787c1f5424e9e0a",
+      "size": 947,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Queue/Console/stubs/failed_jobs.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "31ea2983ed302b435ef8e4d0ec180b8609669422c679feaee12d3a6e7eb7a7c3",
+      "size": 834,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Queue/Console/stubs/jobs.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "176d868059f384346be3859114da5c62dd226cca891a4ee0dcaf7c21013ff97e",
+      "size": 825,
       "split": "holdout"
     },
     {
@@ -28331,6 +29060,149 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.api.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "7a05df9c3118fb1a304facba8964be80d8159c697ec091b7faa301762a055d11",
+      "size": 794,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.invokable.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "ebafa3cc65906829c7745f520b2b6620b1a1a3d5d4fa1d2ede75a804c808ba9e",
+      "size": 280,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.model.api.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "5be193e43e82faca9d5be77445f110bfa33f3457238e81aec02504f5f0d33e54",
+      "size": 910,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.model.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "4f0789c1eb7bf0d7db0ef35477e8266f4457037ce9da55d3387bafd6edf0e103",
+      "size": 1185,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.nested.api.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "2f405b7d1fba9a65fa87e45e214b294ce55df08bab17f0a5268d395a2c701a84",
+      "size": 1148,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.nested.singleton.api.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "4c332272a58d16aed7198117e996fb01b3055ae1c05cf00af4942ca9c8283f3b",
+      "size": 896,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.nested.singleton.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "934f43f999fc5922cbf0f84214873a8bebe4d89ee83944dd373b149991431288",
+      "size": 1235,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.nested.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "c464dc0c8209db91087bc09dad6086898f97158755047349a56600eb8e840ac0",
+      "size": 1513,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.plain.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "0694937a423af580a824d381b18aa771f592faac748b5a9fd4487579561dab00",
+      "size": 165,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.singleton.api.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "3288b94debf37d220da270dd94fd8eaf0dbf517545829c560f89c118541acae3",
+      "size": 656,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.singleton.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "fcae69897d3a8af72d481c2467a5deff1f3b7422fcfbbc65bfdc495970c936e3",
+      "size": 903,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/controller.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "cbf9279ea7b307e94c18963b22407e765fbaf32e716765418a023cd5ab8ada3f",
+      "size": 1047,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Routing/Console/stubs/middleware.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "8d8e99bb2d3cfd827217a35227c6342675f4b7166eb98408aa5eb3ae2665ec3c",
+      "size": 370,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Illuminate/Routing/Contracts/CallableDispatcher.php",
       "repo": "laravel-framework-13.46.0",
@@ -28996,6 +29868,17 @@
       "repo": "laravel-framework-13.46.0",
       "sha256": "0b7b24f5abecd0663d92bdf72c02d86e0ba08cd20ac53d80278b0ea197922afb",
       "size": 1643,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Illuminate/Session/Console/stubs/database.stub",
+      "repo": "laravel-framework-13.46.0",
+      "sha256": "293923a1544ca6a69c25c60c65c1e1fd75f14968820dea122977c0a2d33183ce",
+      "size": 787,
       "split": "holdout"
     },
     {
@@ -48367,6 +49250,17 @@
       "repo": "matomo-6.0.0",
       "sha256": "9dccd39dbd2d4fb803ac7a458445a6c327ed0e4b20f145bb89d965236eb6643d",
       "size": 1634435,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "console",
+      "repo": "matomo-6.0.0",
+      "sha256": "737cdb183502eed206d23a39ec262675aa53c6de4d9208c73c84bff8ea82aef8",
+      "size": 753,
       "split": "holdout"
     },
     {
@@ -120797,6 +121691,17 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "plugins/TagManager/.git-hooks-matomo/pre-push",
+      "repo": "matomo-6.0.0",
+      "sha256": "6d7c5668ec81fa1990afa745b6988f485ef1a5182137b15715f51c940c4004ca",
+      "size": 15809,
+      "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "plugins/TagManager/API.php",
       "repo": "matomo-6.0.0",
@@ -148605,6 +149510,28 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "libraries/classes/Plugins/Transformations/TEMPLATE",
+      "repo": "phpmyadmin-5.2.3",
+      "sha256": "d1507efbafcead22cb1b70e1d4b1e47de446ca417ddfd5616efda48b9501ffa5",
+      "size": 966,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "libraries/classes/Plugins/Transformations/TEMPLATE_ABSTRACT",
+      "repo": "phpmyadmin-5.2.3",
+      "sha256": "bf8bda4d97ba89f4690aa38101aacad8711cb129fbf64f07e589750795192363",
+      "size": 2045,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "libraries/classes/Plugins/Transformations/Text_Plain_Link.php",
       "repo": "phpmyadmin-5.2.3",
@@ -158495,6 +159422,28 @@
       "family": "",
       "label_source": "unlabelled",
       "language": "unknown",
+      "relative": "link",
+      "repo": "symfony-8.2.1",
+      "sha256": "ab63e539e4dbfc167cd680190fc2182020900fdfa7d809b128b8df0b29890ad1",
+      "size": 3849,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "phpunit",
+      "repo": "symfony-8.2.1",
+      "sha256": "19f0a7e64825b71007768b75c5efbd6355f0dcff31cf7da4c68f64dbb6ef493c",
+      "size": 1153,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
       "relative": "psalm.xml",
       "repo": "symfony-8.2.1",
       "sha256": "7a800a1f2acb75612567983318577af3cbbc849451fff7bc427095548da33ede",
@@ -161673,6 +162622,83 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/baseline.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "1f7d361ce321697cd33132d3733372113e1c6970db013b76d34a365986e32e7e",
+      "size": 1978,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/baseline2.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "1b24bf91d49da801c49a09088a7021fb93b901ab597cb446dbdd0c73314e7202",
+      "size": 1650,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/baseline3.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "33de7194aecae35d5bc2be5c710924aa77148f17842446e6ddb568d205a5d707",
+      "size": 1822,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/debug_class_loader_autoload.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "408372b486aa0a04fba672ddf69798d616b0fca212430ed237976308395cf3fa",
+      "size": 1097,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/debug_class_loader_deprecation.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "85caa5a68caa34525274a141d30bdfdd4d26442b774886c2fbbf806ace1a6bb8",
+      "size": 1122,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/default.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "3cfb0961975334796e8c9075b0ea94a2663eb5309f866370b09a48a26335a5aa",
+      "size": 1925,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/deprecated_regexp.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "d933835c5bdec015a9beb4b23cc0e189aaedb8b94a43c920676936db67ec9c78",
+      "size": 980,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/deprecation.phar",
       "repo": "symfony-8.2.1",
@@ -161689,6 +162715,39 @@
       "repo": "symfony-8.2.1",
       "sha256": "732d8713c70329d3e37c7910d79c4ffa6a4cc821b56e72e1de53c164be76631b",
       "size": 301,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/disabled.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "e55f4069967068f679b10734a9b9cb73aa97b5fafc5fcc2bdd0f0d0821de26c6",
+      "size": 643,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/disabled_1.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "ee9b28c67be9d58840f22f82b6aa577e214abeaa10f2b74d617bcc00e759d840",
+      "size": 737,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/eval_not_self.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "739e608a7cc550fef4812a52bcdab84ddd6b64bd88c9afe31dbe0d25ffa199f2",
+      "size": 670,
       "split": "dev"
     },
     {
@@ -161937,11 +162996,242 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/fallback_psr0_dir_as_self.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "9900401a5c8419805714de2185672a450abba42c931d47326947030e876760da",
+      "size": 986,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/fallback_psr4_dir_as_self.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "83fae00f9c4688f6768ae8ffcefff94420eee87bca0bf9dee50f8f1413d929c9",
+      "size": 984,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/generate_baseline.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "c66b66f8859a1db075bbcd9025945314dcd63a5483fe346582ea1851d17db0a0",
+      "size": 1583,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/generate_phar.php",
       "repo": "symfony-8.2.1",
       "sha256": "f9dceaf793c42abe09b4d3f380ffb0c3e33d484fcbba2ca2ecb62bbdb3ecf49b",
       "size": 399,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/ignore.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "ed69188fe5358fac8e1bfbe13f7cbfc5f5753ea7650658d059c304608ed3ea83",
+      "size": 1882,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/lagging_vendor.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "59298f88cc44480e8acd72ec77b36c57d585db3fdaf36d782b3f2642323fcd4f",
+      "size": 989,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/log_file.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "ba12e395f57d4eafe1318d5c4bbb1f3dd383fa5a193280ff8eb7843a47cac77c",
+      "size": 1549,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/multiple_autoloads.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "947f942ad267d862c12cc2c671576a20a667f6a180585018b5a794169a210dea",
+      "size": 1148,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/partially_quiet.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "138ee9c8899a12955c17939a3227dcc2391e98f03cb7b3832f568dbad28ce488",
+      "size": 1069,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/partially_quiet2.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "b897bd405c4bc428f58fefe92752dfde529f6c1a74cd534df483bdbfb969f053",
+      "size": 1045,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/php_deprecation_from_vendor_class.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "ec8b10091a29b11d2ea05edc2ab1c881bd002af06243523484e8fb7ef5a783f4",
+      "size": 1159,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/quiet.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "d098feae32df53007734c49875ff1d7a921d5fedc4463838d14a053ba70fb3ad",
+      "size": 952,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/quiet_but_failing.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "071a225e7f8fd3b729eb69c5ae211e488b6e49820c9ff97d43562e91f20124d6",
+      "size": 979,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/self_on_non_vendor.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "4341fe26a160923c96119f80fe07ada24607c35df9509c9d9af3ba0e0c3b2b76",
+      "size": 1645,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/shutdown_deprecations.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "0bc4624f458f3710eee9f71be1d3917cea7de243bdf2c591b3be22390937fc00",
+      "size": 1926,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/trigger_deprecation_types.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "0b77c7a15b79abf551f6d999f14ee51fc08df2389b9b649fcec418f35c86c1e4",
+      "size": 1619,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/trigger_error_types.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "72005009597cbc9a0d7ee187647885776668cbb454078f2c81ceb7d2141fbd84",
+      "size": 1616,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/weak.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "d2c627f9544eb797311588ac72c98a0eb904e2c1b82ff3820080769b0d8c81b7",
+      "size": 929,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/weak_vendors_on_eval_d_deprecation.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "b7bc9b5e5ebb887604fce7d5ccea90f2a0efc7c153d73506d73af06efe4e77cd",
+      "size": 692,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/weak_vendors_on_non_vendor.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "658ffb071e72ee32ec841171f0f827ab8224b6f3a1b8ad8cedbdbd0802a1e37d",
+      "size": 1642,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/weak_vendors_on_phar_deprecation.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "aaeeba1a7745c074b2c47a680f8ed6040bc633fcdd03ea1ebd1787424fb5e9e2",
+      "size": 846,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/DeprecationErrorHandler/weak_vendors_on_vendor.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "2fde2fcb6f92c221a535ec6d3e29577167faf27f1343aa3d43191cde0569ef40",
+      "size": 1013,
       "split": "dev"
     },
     {
@@ -162410,11 +163700,88 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/expectdeprecationfail.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "fceb7d0ffaad8fbead29c1778fcd645f2cfa11b227527fe4968a20a8fbaea547",
+      "size": 1206,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/expectnotrisky.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "6724a4ad97639f3f68e12a90b6cbd90b9efe85cf0cf590cb4cdb1b5993ba9fb3",
+      "size": 757,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/expectrisky.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "e3d664e4dd0a687bb36ccbbaccbc63221eaacb8fe3f1155ec7bfaae73d4b231a",
+      "size": 1074,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/httprecorder.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "1eb272b53e5d4e06f93a90dc6fdd52d55923b7e6e2aacee5f307966b4775fa80",
+      "size": 2948,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/symfonyextension.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "e3404369a1ff51512ffb3ffeb43dd0b346222c434a81ff4f0c5edbd75147cbba",
+      "size": 1489,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/Tests/symfonyextensionnotregistered.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "aba91d7425ccced84804bc121c59625f5a0119dec6f9edccd3029bb7f5ddc471",
+      "size": 22136,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Bridge/PhpUnit/TextUI/Command.php",
       "repo": "symfony-8.2.1",
       "sha256": "9f41a34b7184b33f481e45ef815f08169c43af9e87d11d2d625c531a2a4ca54b",
       "size": 613,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Bridge/PhpUnit/bin/simple-phpunit",
+      "repo": "symfony-8.2.1",
+      "sha256": "e0dd6b164ca94aeec5d55c736e7c190fbdf37b6f931648161ae65135f19e188f",
+      "size": 315,
       "split": "dev"
     },
     {
@@ -192947,10 +194314,131 @@
       "family": "",
       "label_source": "unlabelled",
       "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/alarm/command_exit.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "0bdd3451a0f4feb9ca65d547565a0a89a40c46c2e5e95aad2a448d6d0da30281",
+      "size": 1509,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/signal/command_exit.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "2acdb2f6aeee3421685c740c1c67328d589d797cd6d55e70b95e2f3700f806bd",
+      "size": 1306,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/single_application/arg.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "733ba87eeb0455c7194fac7768f8568675d69be7afb41fb604edb73f0b14e378",
+      "size": 742,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/single_application/default.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "0e1ded3e4ecf10b7c7d65ab324f6598066381dd9615f87980f5d91c49b8803a9",
+      "size": 580,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/single_application/help_name.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "609ca5368aa006471508e82e30e83491c2eb55d38a67184fea4a9c35e6fe29c6",
+      "size": 1161,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/single_application/version_default_name.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "f777c0d180418747884cc62ba6b6f0098badd1737f42177b7cb4c9ecc68f194d",
+      "size": 636,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/single_application/version_name.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "08290568f7c149db22577d864b034224208a30885ba5e51e2e8fefbed020434b",
+      "size": 556,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/terminal/closed_stdin.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "94404874cf805af3ba71168307e7feacc55f38481e02f027d74c2a605b5e28c5",
+      "size": 536,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/terminal/stdin_not_a_tty.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "760911010b17e9d8b9ffb9df78f030e363dd9fbff9d0481550539a5483287447",
+      "size": 762,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/phpt/uses_stdin_as_interactive_input.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "de3445e2a57e369f0465a2ea9ebd73ad95972f362f14039fe5021c48433c3916",
+      "size": 884,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
       "relative": "src/Symfony/Component/Console/Tests/shell-completion/README.md",
       "repo": "symfony-8.2.1",
       "sha256": "d69e334e5442292a67da8fdd85eaf8097983b9262ce630813b7d79a58e445f93",
       "size": 1124,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/shell-completion/app",
+      "repo": "symfony-8.2.1",
+      "sha256": "a2fa5091f4f5f01307f3b5b1a512d902d5878cfb5c8265210036b7d62b240d0d",
+      "size": 3989,
       "split": "dev"
     },
     {
@@ -192995,6 +194483,28 @@
       "repo": "symfony-8.2.1",
       "sha256": "b9f2c0762bb6f6ecc8e3634f24cea3787aa2c49fc327da9734037d1a16a8a7bb",
       "size": 3471,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/shell-completion/drivers/fish.fish",
+      "repo": "symfony-8.2.1",
+      "sha256": "99f93d0bd03eb8a6ee5750fea5dc459c6e32ff63ed7fe4d6793298a315d40f8b",
+      "size": 730,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Console/Tests/shell-completion/drivers/zsh.zsh",
+      "repo": "symfony-8.2.1",
+      "sha256": "03c35b1c31dfad1d2ce8ff653d549d98a7b6b4766278175bac0775a21b4cc6a3",
+      "size": 2867,
       "split": "dev"
     },
     {
@@ -205816,6 +207326,17 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Emoji/Resources/bin/compress",
+      "repo": "symfony-8.2.1",
+      "sha256": "b141773f46086a456a0fbc2f7e0c7b8bbacf81fc436f2f71c7543cdf6a9a27e2",
+      "size": 943,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Emoji/Resources/data/emoji-af.php",
       "repo": "symfony-8.2.1",
@@ -208148,6 +209669,17 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/ErrorHandler/Resources/bin/patch-type-declarations",
+      "repo": "symfony-8.2.1",
+      "sha256": "476ebadb87c63ccdeba1137c7c901627a64a54751ff2bfc628715184160a2445",
+      "size": 3696,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/ErrorHandler/Resources/views/error.html.php",
       "repo": "symfony-8.2.1",
@@ -209176,6 +210708,83 @@
       "repo": "symfony-8.2.1",
       "sha256": "fcf5bc3010aeee47f38aa5111b69acb33b8555240f75d188894c8321ff432f57",
       "size": 679,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/ErrorHandler/Tests/phpt/debug_class_loader.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "51f38d4ac176e1523a226b1f8f46aba0842491a4ac9d192036b0362de7143136",
+      "size": 1061,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/ErrorHandler/Tests/phpt/decorate_exception_handler.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "ae69df357f011a21312c12241263b5e1ac17adadadf43c683f540c74fcf6e3c5",
+      "size": 950,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/ErrorHandler/Tests/phpt/exception_logged_to_syslog.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "2552201b1c1f24902fcbfc6e2009eb66a1eb4221c87484061c30748d2b46559a",
+      "size": 1259,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/ErrorHandler/Tests/phpt/exception_not_logged_to_stderr.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "78da070db0906a277965d4e00dd2a6bbd30a1f47e07feda38cdfc0cc50fbec9d",
+      "size": 514,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/ErrorHandler/Tests/phpt/exception_rethrown.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "2878d0c7c64b73e6c85b41f6519d242e3916b51d4da85e233250cbd3f8608a08",
+      "size": 847,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/ErrorHandler/Tests/phpt/fatal_error_backtrace.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "e8b55312d42ff69e2363a6da58bc4f52e3d862f5be9d46da40ddb941a0ca3aef",
+      "size": 869,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/ErrorHandler/Tests/phpt/fatal_with_nested_handlers.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "78018dd3c3edef5ba66f58ec51096226749e6b966881a11bb062eb87811f360c",
+      "size": 1479,
       "split": "dev"
     },
     {
@@ -227106,6 +228715,39 @@
       "repo": "symfony-8.2.1",
       "sha256": "1cebf0072e0a305e71a054050f7a51714d07cb892f339893ec170437de67239e",
       "size": 2307,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Intl/Resources/bin/compile",
+      "repo": "symfony-8.2.1",
+      "sha256": "1f3f4293927c72684269b5d6dd22b298d4755d1fc76f607052448f49c0d1cbb4",
+      "size": 324,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Intl/Resources/bin/compress",
+      "repo": "symfony-8.2.1",
+      "sha256": "148d6296b24bc72604c95ff6fbb243c53046d6ca24f0140a556320736f622517",
+      "size": 982,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Intl/Resources/bin/prune",
+      "repo": "symfony-8.2.1",
+      "sha256": "5313e59ecaefe3b05d861fc7f96553a1197bbce22882db3eb6b5adc8563e30a7",
+      "size": 2035,
       "split": "dev"
     },
     {
@@ -261278,6 +262920,17 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Mailer/Tests/Transport/phpt/sendmail_without_proc_open.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "fde5f9bc53c60be7aa136afe9a9c0632102ff7518c8a6c31f690eb2d61e7fda3",
+      "size": 967,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Mailer/Tests/TransportTest.php",
       "repo": "symfony-8.2.1",
@@ -266068,6 +267721,17 @@
       "repo": "symfony-8.2.1",
       "sha256": "6b10e4f515e5682e4893ccdd4a9d5f1b90f65bd0ec60f208f49c83e8974799c4",
       "size": 623,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Messenger/Tests/Fixtures/App/bin/console",
+      "repo": "symfony-8.2.1",
+      "sha256": "8cd8a1836c22aab81eac9cb4494b4e28ea20f2b73c951d8c2507554b946690c0",
+      "size": 278,
       "split": "dev"
     },
     {
@@ -294015,6 +295679,17 @@
       "family": "",
       "label_source": "unlabelled",
       "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Internal/autoload_runtime.template",
+      "repo": "symfony-8.2.1",
+      "sha256": "3bd5c6f94a3852673f1ebc2df55c03334c14fe73297cf39ccd79af08922f7ceb",
+      "size": 929,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
       "relative": "src/Symfony/Component/Runtime/README.md",
       "repo": "symfony-8.2.1",
       "sha256": "67e9ce5996c793cbc8df8f6d77cc76b9db3e181cbf251c88083ad507e53d1384",
@@ -294201,6 +295876,17 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/application.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "632df34a38a1ef5533a1918ab091a2a85cc90d91c2a2f39d89b262822607df99",
+      "size": 172,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/autoload.php",
       "repo": "symfony-8.2.1",
@@ -294223,11 +295909,33 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/command.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "932bed8a4618be58eff962b6c87a982b1b2d5e49ce1e73b17b1d56aff385b255",
+      "size": 160,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/command2.php",
       "repo": "symfony-8.2.1",
       "sha256": "d8160673396af92eefc1c18f8f4589fbeacf7df40c6a3ed217a8e9f79c8a380e",
       "size": 818,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/command2.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "9ccf7fe12282315d8bc06dba147382b62d4a1d4383a69b9cff0b0f3dd6def610",
+      "size": 173,
       "split": "dev"
     },
     {
@@ -294245,11 +295953,33 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/command_list.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "53a798083e2b9461cf8d9a691f68276437ae6c919f089b600901311600de6aa0",
+      "size": 916,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_app_project_dir.php",
       "repo": "symfony-8.2.1",
       "sha256": "ea01082a57903ddb2ddaccb685abd67c44891ec0dcfcff1e19caca0f192cc718",
       "size": 458,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_app_project_dir.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "31595f04382c7e8c23a9c3901e7d14fc4531c33dabcb1016477e780222d42a4b",
+      "size": 202,
       "split": "dev"
     },
     {
@@ -294267,11 +295997,33 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_extra_load.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "e83d982715af282bff577b5557569e5d194629273e133e006594783aa5aefd38",
+      "size": 182,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_extra_overload.php",
       "repo": "symfony-8.2.1",
       "sha256": "11322c386db0d344805cad9b2d8dcadd533f74e62f93d4aaa69b984dc1a8f3ef",
       "size": 631,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_extra_overload.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "1f2c58bfa6713896be68f9546d046c5847ca3d07d15f81aa248e0d39eca2f517",
+      "size": 200,
       "split": "dev"
     },
     {
@@ -294289,11 +296041,33 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_overload.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "e0b19c71bda4a52bb720482f276b31ad59fdaa186e205a980b36daee38dac4d4",
+      "size": 176,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_overload_command_debug_exists_0_to_1.php",
       "repo": "symfony-8.2.1",
       "sha256": "e8ecae1716cceeb00735f4e76f91738659a03769942d250ccdb24eb827f9d68c",
       "size": 744,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_overload_command_debug_exists_0_to_1.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "8a00f82d0d56fd51a98bc0ca212b5d81327f7cb010e29ce1f24d69c53a8278fc",
+      "size": 340,
       "split": "dev"
     },
     {
@@ -294311,11 +296085,33 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_overload_command_debug_exists_1_to_0.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "cf576bda43b2d5ec03cd47d097af37d5b670a79e488a0463255dd73499300e1f",
+      "size": 340,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_overload_command_env_conflict.php",
       "repo": "symfony-8.2.1",
       "sha256": "cb2462407345c061c48a6df0f491dfd4061894c98e280661657157bcd53c7d08",
       "size": 413,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_overload_command_env_conflict.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "6a91fc3e70ef1b6579ca0646182f3319b8e914a3e71afbe92e4da7d35e643c19",
+      "size": 513,
       "split": "dev"
     },
     {
@@ -294333,11 +296129,33 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_overload_command_env_exists.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "61c72e69e3d35a84c0839a5fdbd50bfb696ac3ea74ba2498fea2337d73406182",
+      "size": 333,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_overload_command_no_debug.php",
       "repo": "symfony-8.2.1",
       "sha256": "e23ff8b9f4f930c0d20447b6bfe365de4e9967e91a8ce3aa2af5a8be1e25da9b",
       "size": 711,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/dotenv_overload_command_no_debug.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "603611155229061ddd8ea68e4c0564d99137b010a300a5af083ae3ecc638aa6a",
+      "size": 369,
       "split": "dev"
     },
     {
@@ -294355,11 +296173,33 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/generic-request.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "c638f281c61925adbd1cecc4107a318ed1fa495a9ce648d7602bdb928cd00451",
+      "size": 216,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/hello.php",
       "repo": "symfony-8.2.1",
       "sha256": "e0c44ad9907a7012aab9075fe8a9356bcb504ba39efb3ef3721422b8462d2a17",
       "size": 370,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/hello.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "4388aadd6fc5c0287206dd81f32186a610e3ff8f6a657ce61b37a95745b2d630",
+      "size": 168,
       "split": "dev"
     },
     {
@@ -294377,11 +296217,33 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/kernel-loop.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "c818894a0df8bf4d52d1fb5681ad0369c7c1faaf57c02d58eca3d39f7314120c",
+      "size": 222,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/kernel.php",
       "repo": "symfony-8.2.1",
       "sha256": "db0c56298ff98a4fbc9caa886636fe0497f20b49309b78c5bb2572b9e17b158b",
       "size": 907,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/kernel.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "cfffc2789e58cc430d319f30387b2fbe516f2f9275b203edd51e5eaea180ce27",
+      "size": 180,
       "split": "dev"
     },
     {
@@ -294399,11 +296261,33 @@
       "evasion": false,
       "family": "",
       "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/request.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "7785901a03c4fac6ff022775d0764c9a7e42f83c5937a88edc3d3ee98d0a5575",
+      "size": 169,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
       "language": "php",
       "relative": "src/Symfony/Component/Runtime/Tests/phpt/runtime-options.php",
       "repo": "symfony-8.2.1",
       "sha256": "3e9db441da8f23f96cf4b5a56a6a9316434bf78b1c1fc7092a909dba8a6d809b",
       "size": 676,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Runtime/Tests/phpt/runtime-options.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "16e4e543306dd45d4da5250dba1efb30d6cd92f8cd360fa36cf3de957f989c61",
+      "size": 176,
       "split": "dev"
     },
     {
@@ -320206,6 +322090,17 @@
       "family": "",
       "label_source": "unlabelled",
       "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Resources/bin/var-dump-server",
+      "repo": "symfony-8.2.1",
+      "sha256": "cb5404129746ea43edd8f14304c98c0874cdf8235e780c9e10905cc7949b4dae",
+      "size": 2149,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
       "relative": "src/Symfony/Component/VarDumper/Resources/css/htmlDescriptor.css",
       "repo": "symfony-8.2.1",
       "sha256": "d6228cb909961e9521fe39dc928d42c875a2abcf7d244e1ce53e7c8b3718060e",
@@ -320683,6 +322578,182 @@
       "repo": "symfony-8.2.1",
       "sha256": "2b1557fdae497abaab148246c7c91f6e8fc395472ec0940b81908579ca48170b",
       "size": 3070,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dd_with_accept_header_json_array.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "cb90d5fd83e5b55ef29445a16ac206061f21eb18cbe6b81604abe65fe421dc8c",
+      "size": 379,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dd_with_multiple_args.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "94cb0d423e229585227c17893c71edf1b9d98c6066a8659d89d13c3bef322285",
+      "size": 282,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dd_with_named_args.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "ab62ae24fa4444475617dbcab32a07f492ddc6f7a15ad2e85f5b8fcebd3836c9",
+      "size": 289,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dd_with_null.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "cc72b797fa51e4611adcb5085de36c30e6b9cc25b75c1311472794c055c79f1f",
+      "size": 256,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dd_with_single_arg.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "9a9baf61a098e2d5209e48b0f5d3a34284f9186ee47b84d9f17eebc05490c20d",
+      "size": 261,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_data_collector_with_spl_array.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "eb5782b89c37c62e0993598e9da6135625cbb87756863397ffc0372384af413e",
+      "size": 1959,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_with_accept_header_html.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "cb07809fe4b7dc9512521f2bab224b988c767be8d1b8811c0845473f2fe3102d",
+      "size": 335,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_with_accept_header_json_array.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "b7e4bc984d40ef0f148ec7d9dc55050f1681c7686be095310f99c0de4b4d612d",
+      "size": 384,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_with_accept_header_json_multiple_args.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "71bd996f52bdfcc1bb4cd658814b7e6306e5ce57a3031de2de23b5f5fef1568e",
+      "size": 407,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_with_accept_header_json_string.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "869c32872403c877477879bd2dd3b8db1db94afd584b3111fbe604811ea86001",
+      "size": 364,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_with_accept_header_wildcard.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "e52cdf83df22abdd0e66e5c15150649fd9c070a93ed25dab925bc66e54bb4792",
+      "size": 331,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_with_multiple_args.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "d0e03b504b1dd2e580863ef9ebb7271114cf3058db0433b765b37a40004a1f6b",
+      "size": 286,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_with_named_args.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "04793cf75d2802dd4d83f162d4cd6fba57b547738d655a1be0fdcaf676874315",
+      "size": 324,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_with_null.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "d3f8138c2e579ab659996f24a43a4d45b54638c774972179a16f48c63542380d",
+      "size": 260,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_with_single_arg.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "cbb2b2d3d36b5f7a55390ea2fe975ab14724042f593e086a8d67fd6c18764b59",
+      "size": 265,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/VarDumper/Tests/Dumper/functions/dump_without_args.phpt",
+      "repo": "symfony-8.2.1",
+      "sha256": "e2afd7c2223d56c0b677d82a56dcbbfa48669e023615d126d46369e406a7a4ea",
+      "size": 252,
       "split": "dev"
     },
     {
@@ -324588,6 +326659,17 @@
       "repo": "symfony-8.2.1",
       "sha256": "80d532762cbc2fa190843f52c5570762d49e00c86b3128759392480a943a4687",
       "size": 630,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "",
+      "label_source": "unlabelled",
+      "language": "unknown",
+      "relative": "src/Symfony/Component/Yaml/Resources/bin/yaml-lint",
+      "repo": "symfony-8.2.1",
+      "sha256": "a6efd116241b4c176dadb3e65f89e82ca21c77043df124bd22f2e9ee7debdc85",
+      "size": 1257,
       "split": "dev"
     },
     {

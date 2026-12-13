@@ -453,13 +453,15 @@ These are stable so the tool can run from cron or CI without parsing output.
 
 Measured on 2026-12-14 with shellsweep 0.3.0, seed `20261210`, dev fraction
 0.7. The run manifest is `benchmarks/corpus-manifest-2026-12-14.json`, SHA256
-`c4d46b14223ee336b0d400c1d92c7e0edf6b71571bb324e0a5c8a5edfebac82d`; the full
+`c6dd01bf00f147f20fbc5904bcd39238d36cea1e89370539d72dce5da7bb37b4`; the full
 report stays outside the repository.
 
-The shell corpus holds 1094 samples after dedup: 669 PHP and 425 in other
+The shell corpus holds 1086 samples after dedup: 663 PHP and 423 in other
 languages, plus 18 from the LandGrey bypass set (8 PHP, 6 ASP, 4 JSP) that are
 measured apart. Dedup drops exact byte duplicates only; a re-encoded copy of
-the same shell stays. The clean corpus holds 38371 files from five projects.
+the same shell stays. A file with an image or archive header and no complete
+code block for its language is not a shell; 8 such files are out of the set.
+The clean corpus holds 38563 files from five projects.
 
 The split is by source subfolder, such as `tennc-webshell/php` or
 `blackarch-webshells/php`, not by family. One family can appear on both sides.
@@ -471,35 +473,35 @@ interval is wide; read these numbers as a range, not a point.
 
 | Threshold | Recall | Clean flagged | FP rate |
 | --- | --- | --- | --- |
-| ≥25 (medium) | 77/86 = 89.5% | 31/11667 | 0.27% |
-| ≥40 | 67/86 = 77.9% | 7/11667 | 0.06% |
-| ≥60 (high) | 62/86 = 72.1% | 0/11667 | at most 0.026% |
+| ≥25 (medium) | 77/86 = 89.5% | 33/11752 | 0.28% |
+| ≥40 | 67/86 = 77.9% | 9/11752 | 0.08% |
+| ≥60 (high) | 62/86 = 72.1% | 0/11752 | at most 0.026% |
 
 At ≥60 no clean file is flagged. For zero events the interval is one-sided:
-0 out of 11667 gives a 95% upper bound of 0.026%.
+0 out of 11752 gives a 95% upper bound of 0.026%.
 
 FP rate is the main measure. It does not depend on how many shells the corpus
-holds; precision does. Here the ratio is 86 shells to 11667 clean files, about
-1:136, so precision at ≥25 is 71.3%. A corpus with a higher share of shells
+holds; precision does. Here the ratio is 86 shells to 11752 clean files, about
+1:137, so precision at ≥25 is 70.0%. A corpus with a higher share of shells
 gives higher precision at the same FP rate.
 
 ### All kept samples
 
 | Bucket | Samples | ≥25 | ≥40 | ≥60 |
 | --- | --- | --- | --- | --- |
-| Independent PHP, dev + holdout | 288 | 269 (93.4%) | 249 (86.5%) | 227 (78.8%) |
-| Heuristic-only labels | 373 | 238 (63.8%) | 184 (49.3%) | 130 (34.9%) |
-| Non-PHP, all languages | 415 | 209 (50.4%) | 125 (30.1%) | 79 (19.0%) |
+| Independent PHP, dev + holdout | 287 | 271 (94.4%) | 251 (87.5%) | 229 (79.8%) |
+| Heuristic-only labels | 368 | 239 (64.9%) | 185 (50.3%) | 131 (35.6%) |
+| Non-PHP, all languages | 413 | 209 (50.6%) | 125 (30.3%) | 79 (19.1%) |
 | LandGrey bypass set | 18 | 4 (22.2%) | 3 (16.7%) | 0 |
-| All kept | 1094 | 720 (65.8%) | 561 (51.3%) | 436 (39.8%) |
+| All kept | 1086 | 723 (66.6%) | 564 (51.9%) | 439 (40.4%) |
 
 Heuristic-only labels are circular: the label comes from the same heuristics
 the scanner uses, so that row measures agreement, not detection. The non-PHP
 rules are weaker than the PHP rules. The bypass set has 18 samples from one
 repository, and none of them reach high.
 
-On the clean side, all 38371 files: 106 flagged at ≥25 (0.28%), 21 at ≥40
-(0.05%), and 2 at ≥60 (0.005%).
+On the clean side, all 38563 files: 132 flagged at ≥25 (0.34%), 24 at ≥40
+(0.06%), and 2 at ≥60 (0.005%).
 
 ### Holdout recall by family
 
@@ -512,6 +514,11 @@ On the clean side, all 38371 files: 106 flagged at ≥25 (0.28%), 21 at ≥40
 | r57 | 11/12 | 10/12 | 10/12 |
 | upfile | 30/36 | 26/36 | 24/36 |
 | wso | 5/6 | 5/6 | 4/6 |
+| All without upfile | 47/50 = 94.0% | 41/50 = 82.0% | 38/50 = 76.0% |
+
+Godzilla is detected at ≥25 (4/4), but all four files fall between 25 and 39,
+so the family has 0/4 at ≥40. The upfile label is weak: the family name comes
+from a folder, not from a banner, so its row is reported apart from the total.
 
 Context signals cannot be measured on this corpus. The files are downloads,
 with no site around them, so neighbour and deployment-path signals are absent.
@@ -545,7 +552,13 @@ The sample corpus is kept outside this repository. It contains real malware and
 must never be committed; the fixtures under `tests/fixtures/` are synthetic
 look-alikes that trigger the same rules without being executable.
 
+The method, the per-family tables, and the before/after of the label fix are in
+[docs/BENCHMARK.md](docs/BENCHMARK.md).
+
 ## Limitations
+
+What the scanner assumes and where it stops is in
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 - This is a heuristic scanner. **A clean result does not prove a site is
   clean.** A shell written to avoid these patterns can pass, and a legitimate

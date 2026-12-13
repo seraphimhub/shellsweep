@@ -1,5 +1,10 @@
 # shellsweep
 
+[![PyPI](https://img.shields.io/pypi/v/shellsweep)](https://pypi.org/project/shellsweep/)
+[![Python versions](https://img.shields.io/pypi/pyversions/shellsweep)](https://pypi.org/project/shellsweep/)
+[![CI](https://github.com/seraphimhub/shellsweep/actions/workflows/ci.yml/badge.svg)](https://github.com/seraphimhub/shellsweep/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/pypi/l/shellsweep)](LICENSE)
+
 Lightweight web shell and exposed-file scanner for small hosting owners and VPS
 operators.
 
@@ -19,14 +24,22 @@ It is read-only. `hunt` never deletes, quarantines, or rewrites a file, and
 > Scanning third-party sites may be illegal where you live. The command prints
 > this warning on every run.
 
+## Project status
+
+0.2.0 is published on PyPI. The version stays in 0.x until the detection rules
+settle, so a minor release can change a score or a rule id. Things you can
+build on do not change inside 0.x: the exit codes, the `confirmed` / `likely` /
+`possible` levels, and the field names of the JSON documents. Output only gains
+fields. Every change is listed in [CHANGELOG.md](CHANGELOG.md).
+
 ## Why another scanner
 
 Small sites get compromised through an uploaded script with an innocent name,
 not through a sophisticated zero-day. The usual advice is "run a big malware
 scanner", which is often too heavy for a 1 GB VPS or a shared hosting account.
 `shellsweep` is a single Python package with one dependency (PyYAML), starts in
-well under a second, and reports the reasons behind a score so you can judge the
-context instead of trusting a binary verdict.
+about half a second, and reports the reasons behind a score so you can judge
+the context instead of trusting a binary verdict.
 
 ## Install
 

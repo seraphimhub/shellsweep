@@ -32,10 +32,11 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from . import archives as archives_mod
 from . import context as context_mod
 from . import heuristics as heur
 from .rules import Rule, RuleError, load_rules
@@ -44,6 +45,11 @@ from .walker import BINARY_EXTENSIONS, FileEntry, Walker, WalkStats
 LEVEL_LOW = "low"
 LEVEL_MEDIUM = "medium"
 LEVEL_HIGH = "high"
+
+#: An optional extra-scanner hook. The core never imports an optional library;
+#: the CLI passes a callback when ``--yara-rules`` is used. The argument is the
+#: file's readable content (the head window for media and archives).
+ExtraSignals = Callable[[bytes], list[heur.Signal]]
 
 SCORE_MAX = 100
 THRESHOLD_MEDIUM = 25
@@ -523,6 +529,59 @@ def combine(signals: Iterable[heur.Signal]) -> tuple[int, list[heur.Signal]]:
     return total, ordered
 
 
+def _archive_findings(
+    entry: FileEntry,
+    ruleset: RuleSet,
+    min_score: int,
+    max_bytes: int,
+    now: float | None,
+) -> tuple[list[Finding], list[str]]:
+    """Score source members inside an archive and return findings and errors.
+
+    Members are scored with context checks off: location, mode, and mtime describe
+    the container, not its members, and counting them twice would punish a clean
+    archive for where it sits. Each finding carries an ``archive!member`` path so
+    the report points at the payload inside the container.
+    """
+    findings: list[Finding] = []
+    inspected = archives_mod.inspect_archive(entry.path, max_bytes=max_bytes)
+    errors = [f"archive {entry.relative}: {item}" for item in inspected.errors]
+    for member in inspected.members:
+        member_entry = FileEntry(
+            path=entry.path,
+            relative=f"{entry.relative}!{member.name}",
+            size=member.size,
+            mtime=entry.mtime,
+            mode=0,
+            suffix=member.suffix,
+        )
+        signals = score_file(
+            member_entry,
+            member.text,
+            member.head,
+            ruleset,
+            enable_context=False,
+            now=now,
+        )
+        if not signals:
+            continue
+        score, reasons = combine(signals)
+        if score < min_score:
+            continue
+        findings.append(
+            Finding(
+                path=member_entry.relative,
+                score=score,
+                level=level_for_score(score),
+                reasons=reasons,
+                size=member.size,
+                mtime=entry.mtime,
+                context_only=False,
+            )
+        )
+    return findings, errors
+
+
 def scan(
     root: Path | str,
     *,
@@ -535,9 +594,15 @@ def scan(
     max_bytes: int | None = None,
     follow_symlinks: bool = False,
     sniff_binaries: bool = True,
+    scan_archives: bool = True,
+    extra_signals: ExtraSignals | None = None,
     now: float | None = None,
 ) -> ScanResult:
     """Scan ``root`` and return findings at or above ``min_score``.
+
+    ``scan_archives`` inspects archive members as in-memory source, reporting
+    them as ``archive!member``. It is on by default; pass False for a scan that
+    should only look at files as they appear on disk.
 
     Raises:
         FileNotFoundError: ``root`` is not a directory.
@@ -581,38 +646,51 @@ def scan(
                 errors.append(f"unreadable: {entry.relative}")
                 continue
             head, text = payload
+            raw = head
         else:
-            raw = _read_bytes(entry.path, walker.max_bytes)
-            if raw is None:
+            file_bytes = _read_bytes(entry.path, walker.max_bytes)
+            if file_bytes is None:
                 walker.stats.skipped_unreadable += 1
                 errors.append(f"unreadable: {entry.relative}")
                 continue
             # Errors are replaced rather than raised: a partly corrupted shell
             # is still evidence, and one bad byte must not end the scan.
-            text = raw.decode("utf-8", errors="replace")
-            head = raw[:HEAD_BYTES]
+            text = file_bytes.decode("utf-8", errors="replace")
+            head = file_bytes[:HEAD_BYTES]
+            raw = file_bytes
 
         signals = score_file(
             entry, text, head, active_rules, enable_context=enable_context, now=now
         )
-        if not signals:
-            continue
+        if extra_signals is not None:
+            signals.extend(extra_signals(raw))
+        if signals:
+            score, reasons = combine(signals)
+            if score >= min_score:
+                findings.append(
+                    Finding(
+                        path=entry.relative,
+                        score=score,
+                        level=level_for_score(score),
+                        reasons=reasons,
+                        size=entry.size,
+                        mtime=entry.mtime,
+                        context_only=all(
+                            reason.rule_id.startswith("context.") for reason in reasons
+                        ),
+                    )
+                )
 
-        score, reasons = combine(signals)
-        if score < min_score:
-            continue
-
-        findings.append(
-            Finding(
-                path=entry.relative,
-                score=score,
-                level=level_for_score(score),
-                reasons=reasons,
-                size=entry.size,
-                mtime=entry.mtime,
-                context_only=all(reason.rule_id.startswith("context.") for reason in reasons),
+        if scan_archives and entry.binary and entry.suffix in archives_mod.ARCHIVE_SUFFIXES:
+            nested, archive_errors = _archive_findings(
+                entry,
+                active_rules,
+                min_score,
+                walker.max_bytes,
+                now,
             )
-        )
+            findings.extend(nested)
+            errors.extend(archive_errors)
 
     findings.sort(key=lambda finding: (-finding.score, finding.path))
     return ScanResult(
@@ -706,6 +784,7 @@ def load_baseline(path: Path | str) -> list[Finding]:
 
 
 __all__ = [
+    "ExtraSignals",
     "Finding",
     "LEVEL_HIGH",
     "LEVEL_LOW",

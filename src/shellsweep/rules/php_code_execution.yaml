@@ -13,7 +13,12 @@ rules:
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
-      - '\b(system|shell_exec|passthru|proc_open|popen|pcntl_exec|exec)\s*\('
+      # A method with the same name is not the PHP function: ``$redis->exec()``
+      # and ``$host->system(...)`` are ordinary API calls. The lookbehinds keep
+      # the rule on the language construct.
+      # An empty call, a method, or a declaration (``public function exec()``)
+      # is not an execution. Only a real call with an argument counts.
+      - '(?<!->)(?<!::)(?<!function )\b(system|shell_exec|passthru|proc_open|popen|pcntl_exec|exec)\s*\(\s*(?!\))'
     tags: [php, rce]
 
   - id: php.eval
@@ -23,7 +28,13 @@ rules:
     flags: i
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
-      - '\b(eval|create_function)\s*\('
+      # ``$host->eval(...)`` is a Redis client method, not the eval construct.
+      # A declaration or an empty ``eval()`` (inside an error string) is not a
+      # call either.
+      # ``eval('constant')`` is how a test or a fixture defines a class or
+      # triggers a parse error. A shell evaluates a runtime value, not a fixed
+      # literal, so a quoted first token does not carry the full weight.
+      - '(?<!->)(?<!::)(?<!function )\b(eval|create_function)\s*\(\s*(?![\"''<])(?!\))'
     tags: [php, rce]
 
   # ``assert()`` is kept apart from ``eval`` on purpose. It was an execution

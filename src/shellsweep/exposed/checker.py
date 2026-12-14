@@ -294,8 +294,10 @@ def _fetch(
                 limiter=limiter,
                 context=context,
             )
-        except (urllib.error.URLError, OSError):
-            if attempt >= max(retries, 0):
+        except (urllib.error.URLError, OSError) as exc:
+            # A refused redirect is a policy decision, not a transient failure;
+            # retrying it would only ask the target to redirect again.
+            if isinstance(exc, _BlockedRedirect) or attempt >= max(retries, 0):
                 raise
             attempt += 1
             wait = retry_delay(None, attempt, limiter.delay)
@@ -331,7 +333,7 @@ def _fetch_once(
         },
     )
     try:
-        response = urllib.request.urlopen(request, timeout=timeout, context=context)
+        response = _opener(context).open(request, timeout=timeout)
     except urllib.error.HTTPError as error:
         # 4xx/5xx responses are still evidence: a 403 on .env means the file
         # exists but is protected, which is not an exposure.
@@ -357,8 +359,63 @@ def _fetch_once(
         )
 
 
+def _host_port(url: str) -> tuple[str, int]:
+    """Return the effective host and port, ignoring userinfo and default ports."""
+    parsed = urllib.parse.urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    if port is None:
+        port = 443 if parsed.scheme.lower() == "https" else 80
+    return host, port
+
+
 def _same_host(url: str, base: str) -> bool:
-    return urllib.parse.urlsplit(url).netloc == urllib.parse.urlsplit(base).netloc
+    # Compare host and port, not the raw netloc: ``user:secret@host`` and an
+    # explicit :80 are the same destination and must not be refused or logged.
+    left, right = _host_port(url), _host_port(base)
+    return bool(left[0]) and left == right
+
+
+class _BlockedRedirect(urllib.error.URLError):
+    """A redirect that would leave the target host, so it is never followed."""
+
+
+class _SameHostRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects to another host before a request is sent there.
+
+    ``urlopen`` follows redirects on its own. Checking the final URL afterwards
+    is too late: a target that redirects to ``169.254.169.254`` or to an
+    internal hostname has already been fetched, which turns a read-only check
+    into an SSRF probe. The handler compares each redirect target with the URL
+    that was requested; only an exact host match is followed.
+    """
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: object,
+        code: int,
+        msg: str,
+        headers: object,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        if not _same_host(newurl, req.full_url):
+            # Report the host and port only. A URL can carry user info or a
+            # token in its query string, and neither belongs in an error log.
+            host, port = _host_port(newurl)
+            raise _BlockedRedirect(f"refusing cross-host redirect to {host}:{port}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)  # type: ignore[arg-type]
+
+
+def _opener(context: ssl.SSLContext) -> urllib.request.OpenerDirector:
+    """Build the opener used for every request, with redirect guards and TLS."""
+    return urllib.request.build_opener(
+        _SameHostRedirectHandler(),
+        urllib.request.HTTPSHandler(context=context),
+    )
 
 
 def _check_one(

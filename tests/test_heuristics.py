@@ -38,6 +38,21 @@ def test_direct_taint_flow_is_detected() -> None:
     assert signals[0].rule_id == "php.input_to_sink"
 
 
+def test_eval_of_a_literal_is_not_an_obfuscation_signal() -> None:
+    """The heuristic twin of php.eval must agree with the YAML rule."""
+    assert h.detect_obfuscation("eval('class Foo {}');") == []
+    assert any(signal.rule_id == "php.eval" for signal in h.detect_obfuscation("eval($payload);"))
+
+
+def test_bare_getenv_is_not_request_input() -> None:
+    """A CLI wrapper passes its own environment to proc_open, not a request."""
+    cli = "<?php\n$process = proc_open($command, $pipes, $cwd, $env + getenv());\n"
+    assert h.detect_taint_flow(cli) == []
+
+    header = "<?php system(getenv('HTTP_X_CMD'));"
+    assert any(signal.rule_id == "php.input_to_sink" for signal in h.detect_taint_flow(header))
+
+
 def test_file_sink_scores_lower_than_execution_sink() -> None:
     include = h.detect_taint_flow("<?php include($_GET['page']);")
     assert include[0].rule_id == "heuristic.input_to_file"
@@ -114,9 +129,10 @@ def test_taint_flow_window_is_bounded() -> None:
     assert not h.detect_taint_flow(source, window=6)
 
 
-def test_eval_on_string_literal_is_detected() -> None:
-    signals = h.detect_obfuscation("<?php eval('echo 1;');")
-    assert any(signal.rule_id == "php.eval" for signal in signals)
+def test_eval_on_string_literal_is_not_detected() -> None:
+    # A fixed string is not a runtime payload. Symfony's test fixtures evaluate
+    # 'class Foo {}' on purpose; flagging them cost 23 clean findings at >=25.
+    assert h.detect_obfuscation("<?php eval('echo 1;');") == []
 
 
 def test_chr_chain_is_detected() -> None:

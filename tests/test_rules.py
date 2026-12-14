@@ -343,6 +343,48 @@ def test_aspx_shell_primitives_are_detected(ruleset: RuleSet) -> None:
     assert _matches(ruleset, "asp.dynamic_eval", chopper, suffix="aspx")
 
 
+def test_php_rules_ignore_methods_with_the_same_name(ruleset: RuleSet) -> None:
+    """``$redis->eval()`` and ``$process->exec()`` are API calls, not eval."""
+    redis = '$cleared = $host->eval("return redis.call("KEYS", ARGV[1])");'
+    assert not _matches(ruleset, "php.eval", redis)
+    assert not _matches(ruleset, "php.command_exec", "$connection->exec();")
+    assert not _matches(ruleset, "php.command_exec", "$host::exec($command);")
+
+    assert not _matches(ruleset, "php.eval", "public function eval($script): mixed")
+    assert not _matches(ruleset, "php.command_exec", "public function exec(): array|false")
+    assert not _matches(ruleset, "php.eval", "$file = str_ends_with($f, ') : eval()'d code');")
+    assert not _matches(ruleset, "shell.suspicious_eval_call", "$id = 'eval' === $command;")
+
+    assert _matches(ruleset, "php.eval", "eval($payload);")
+    assert _matches(ruleset, "php.command_exec", "proc_open($command, $pipes);")
+    assert _matches(ruleset, "shell.suspicious_eval_call", "$fn = 'system';")
+
+
+def test_symlink_function_is_not_a_panel_marker(ruleset: RuleSet) -> None:
+    """``Symlink`` is a PHP function and an ordinary word in comments."""
+    assert not _matches(ruleset, "shell.panel_markers", "symlink($dir.'/target', $dir.'/link');")
+    assert not _matches(ruleset, "shell.panel_markers", "// Symlink support for Windows")
+    assert _matches(ruleset, "shell.panel_markers", "Safe Mode Bypass")
+
+
+def test_eval_of_a_literal_is_not_a_shell(ruleset: RuleSet) -> None:
+    """Test fixtures call ``eval('class Foo {}')`` on purpose."""
+    assert not _matches(ruleset, "php.eval", "eval('class Foo {}');")
+    assert not _matches(ruleset, "php.eval", "eval(<<<'EOPHP'\necho 1;\nEOPHP\n);")
+    assert _matches(ruleset, "php.eval", "eval($payload);")
+
+
+def test_bash_shebang_is_not_cgi_request_data(ruleset: RuleSet) -> None:
+    """``#!/usr/bin/env bash`` used to match the generic ``ENV`` alternative."""
+    assert not _matches(ruleset, "cgi.request_to_command", "#!/usr/bin/env bash\nset -e\n", "sh")
+    assert not _matches(
+        ruleset, "cgi.request_to_command", '#!/bin/bash\necho "$BASH_VERSION"\n', "sh"
+    )
+    assert _matches(
+        ruleset, "cgi.request_to_command", "my $cmd = $ENV{QUERY_STRING}; system($cmd);", "pl"
+    )
+
+
 def test_cgi_shell_primitives_are_detected(ruleset: RuleSet) -> None:
     param = 'system($q->param("cmd"));'
     assert _matches(ruleset, "cgi.request_to_command", param, suffix="cgi")

@@ -26,11 +26,12 @@ It is read-only. `hunt` never deletes, quarantines, or rewrites a file, and
 
 ## Project status
 
-0.3.1 is published on PyPI. The version stays in 0.x until the detection rules
-settle, so a minor release can change a score or a rule id. Things you can
-build on do not change inside 0.x: the exit codes, the `confirmed` / `likely` /
-`possible` levels, and the field names of the JSON documents. Output only gains
-fields. Every change is listed in [CHANGELOG.md](CHANGELOG.md).
+0.4.0 is the release candidate under review; 0.3.1 is the version published on
+PyPI. The version stays in 0.x until the detection rules settle, so a minor
+release can change a score or a rule id. Things you can build on do not change
+inside 0.x: the exit codes, the `confirmed` / `likely` / `possible` levels, and
+the field names of the JSON documents. Output only gains fields. Every change is
+listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Why another scanner
 
@@ -71,8 +72,9 @@ reinstalling. A plain `pip install .` copies the code once and stays behind.
 
 ### Update notices
 
-After an interactive run, `shellsweep` checks PyPI for a newer release at most
-once a day and prints a hint on stderr:
+After an interactive run, `shellsweep` checks PyPI for a newer release and
+prints a hint on stderr. The check runs after `hunt`, after `exposed`, for
+`--list-rules`, and for `--version`:
 
 ```text
 Update available: shellsweep 0.2.4 (installed 0.2.3)
@@ -84,9 +86,13 @@ skipped when stderr is not a terminal, under CI, and when
 `SHELLSWEEP_NO_UPDATE_CHECK=1` is set. The cached answer lives in
 `$XDG_CACHE_HOME/shellsweep/update.json` (or `~/.cache/shellsweep/update.json`)
 and contains only a timestamp and a version string. It sends one HTTPS `GET`
-to `pypi.org` and no other data. Both subcommands accept `--no-update-check`
-to skip the check for one run and `--check-update` to query PyPI now, ignoring
-the cache and the terminal guard.
+to `pypi.org` and no other data.
+
+A known newer release is remembered for 24 hours. An "up to date" answer is
+checked again after one hour, and a failed request after 15 minutes, so a new
+release does not stay hidden for a day. Both subcommands accept
+`--no-update-check` to skip the check for one run and `--check-update` to query
+PyPI now, ignoring the cache and the terminal guard.
 
 From a source checkout you can also run it in place, without installing:
 
@@ -117,6 +123,22 @@ shellsweep hunt /var/www/html --sarif > findings.sarif
 
 `--sarif` is SARIF 2.1.0, which GitHub code scanning and most CI dashboards can
 ingest directly.
+
+Your own YARA rules can add signals on top of the built-in ones:
+
+```bash
+pip install 'shellsweep[yara]'
+shellsweep hunt /var/www/html --yara-rules ./my-rules
+```
+
+Rules are `*.yar` / `*.yara` files in one directory. `weight` (0-100) or
+`severity` (critical/high/medium/low/info) sets the contribution, `description`
+is the reason, and `author` and `reference` appear in the JSON signal. A broken
+rule fails with exit 2 naming the file. This extra is experimental: the core
+has no YARA dependency, and `--yara-rules` without the extra prints an install
+hint instead of a traceback. Each rule file may spend at most 10 seconds
+matching one file; on timeout that file simply gets no signal from that rule
+file. Two example rules are in `docs/examples/yara/example_rules.yar`.
 
 Example output:
 
@@ -171,7 +193,9 @@ shellsweep exposed https://example.com
 The checker sends one request to a random path first. If the site answers that
 with a normal-looking page (a soft 404), candidate responses that match it are
 discarded. Each remaining response must pass a content validator: `.env` needs
-`KEY=value` lines, `.git/HEAD` needs a ref, a SQL dump needs DDL, and so on.
+`KEY=value` lines, `.git/HEAD` needs a ref, a SQL dump needs DDL, and so on. A
+redirect to another host is refused before a request is sent there, so a target
+cannot turn the check into a request to an internal service.
 
 ```text
 CONF          STATUS  PATH
@@ -304,6 +328,10 @@ control so a change can be reviewed and reverted.
   cast means the value cannot carry a command, and is not reported
 - Commented-out code and comments are ignored, so a docblock that quotes a
   dangerous call does not score
+- A method named like a PHP function (`$redis->eval()`, `$host->exec()`) or a
+  function declaration is not an execution call, and a quoted literal passed to
+  `eval()` or `assert()` is not a runtime payload. A bare `getenv()` reads the
+  process environment; only `getenv('HTTP_*')` carries request data
 
 **Obfuscation**
 
@@ -332,6 +360,16 @@ control so a change can be reviewed and reverted.
   from `<?php` to `?>` is scored with the PHP rules and heuristics, and the line
   numbers point into the original image file
 
+**Archives**
+
+- Zip, tar, tar.gz, tar.bz2, tar.xz, and single-stream gzip/bzip2/xz files are
+  opened in memory. Source-bearing members are scored with the normal rules and
+  reported as `archive.zip!member.php`, including nested archives. Total bytes,
+  member count, compression ratio, and nesting depth are capped, path-traversal
+  names are skipped, and nothing is extracted to disk. Archive inspection is
+  **on by default** in every `hunt` run; 0.4.0 has no flag to turn it off, so a
+  clean deployment bundle with a flagged member will be reported per member.
+
 **JSP, ASPX, and CGI**
 
 - `Runtime.getRuntime().exec()`, `ProcessBuilder`, the Java script engine, and
@@ -339,7 +377,8 @@ control so a change can be reviewed and reverted.
 - Classic ASP `CreateObject("WScript.Shell")`, `Process.Start`, and the
   China Chopper one-liner (`eval(Request...)`)
 - CGI and Perl scripts that hand a request parameter to `system`, `exec`, or a
-  piped `open`, and command substitution fed by `QUERY_STRING` or `%ENV`
+  piped `open`, and command substitution fed by `QUERY_STRING` or `%ENV`. A
+  `#!/usr/bin/env` shebang is not request data
 - Known JSP/ASPX panel markers (jspspy, aspxspy, Behinder, Godzilla, AntSword)
 - JSP or ASP code renamed to `.txt`, `.html`, or `.js`
 - A JSP or ASPX file inside `uploads/` and similar directories counts as
@@ -451,12 +490,13 @@ These are stable so the tool can run from cron or CI without parsing output.
 
 ## Benchmarks
 
-Measured on 2026-12-14 with the 0.3.1 tree, seed `20261210`, dev fraction 0.7.
-The version string was raised after the run, so the run itself records 0.3.0; no
-detection rule differs between the two. The run manifest is
-`benchmarks/corpus-manifest-2026-12-14.json`, SHA256
-`909cce6a0795605cf574578606f7c0103f6fdcbf24f796c7715330f639e46d0f`; the full
-report stays outside the repository.
+Measured on 2026-12-14 with the 0.4.0 tree, seed `20261210`, dev fraction 0.7,
+content score unless a table says otherwise. The 0.3.1 run on the same corpus
+and seed is the baseline in the before/after table below. The corpus manifest
+is `benchmarks/corpus-manifest-2026-12-14.json`, SHA256
+`909cce6a0795605cf574578606f7c0103f6fdcbf24f796c7715330f639e46d0f`; it records
+the 0.3.1 run. The full 0.4.0 report stays outside the repository, and
+`tools/check_numbers.py` verifies the figures in this section against it.
 
 The shell corpus holds 1102 samples after dedup: 666 PHP and 436 in other
 languages. 18 of them come from the LandGrey bypass set (8 PHP, 6 ASP, 4 JSP)
@@ -471,66 +511,93 @@ The holdout has 86 PHP shells, and 60% of them come from one group. Its clean
 side has two projects, matomo and laravel. With 86 samples the confidence
 interval is wide; read these numbers as a range, not a point.
 
+The **holdout clean side is not fully independent**: false-positive patterns
+from Laravel were inspected while the rules in this release were being tuned,
+and Laravel sits on the holdout side. Its FP rate is therefore optimistic.
+The headline false-positive figures for this release are the fresh-clean
+projects below, which were never used for tuning.
+
 ### Holdout, content score
 
 | Threshold | Recall | Clean flagged | FP rate |
 | --- | --- | --- | --- |
-| ≥25 (medium) | 77/86 = 89.5% | 33/11752 | 0.28% |
-| ≥40 | 67/86 = 77.9% | 9/11752 | 0.08% |
-| ≥60 (high) | 62/86 = 72.1% | 0/11752 | at most 0.026% |
+| ≥25 (medium) | 77/86 = 89.5% | 9/11752 | 0.08% |
+| ≥40 | 67/86 = 77.9% | 0/11752 | 0.00% |
+| ≥60 (high) | 61/86 = 70.9% | 0/11752 | 0.00% |
 
 At ≥60 no clean file is flagged. For zero events the interval is one-sided:
 0 out of 11752 gives a 95% upper bound of 0.026%.
 
 FP rate is the main measure. It does not depend on how many shells the corpus
 holds; precision does. Here the ratio is 86 shells to 11752 clean files, about
-1:137, so precision at ≥25 is 70.0%. A corpus with a higher share of shells
-gives higher precision at the same FP rate.
+1:137, so precision at ≥25 is 89.53% in the 0.4.0 run. A corpus with a higher
+share of shells gives higher precision at the same FP rate.
+
+Dev, content score: 190/201 = 94.5% at ≥25 with 21/26811 clean flagged
+(0.08%); 181/201 = 90.0% at ≥40 with 0/26811 flagged; and 162/201 = 80.6% at
+≥60 with 0/26811 flagged.
 
 ### All kept samples
 
 | Bucket | Samples | ≥25 | ≥40 | ≥60 |
 | --- | --- | --- | --- | --- |
-| Independent PHP, dev + holdout | 287 | 270 (94.1%) | 250 (87.1%) | 228 (79.4%) |
-| Heuristic-only labels | 371 | 240 (64.7%) | 186 (50.1%) | 132 (35.6%) |
-| Non-PHP, all languages | 426 | 210 (49.3%) | 126 (29.6%) | 80 (18.8%) |
+| Independent PHP, dev + holdout | 287 | 267 (93.0%) | 248 (86.4%) | 223 (77.7%) |
+| Heuristic-only labels | 371 | 234 (63.1%) | 178 (48.0%) | 127 (34.2%) |
+| Non-PHP, all languages | 426 | 210 (49.3%) | 126 (29.6%) | 90 (21.1%) |
 | LandGrey bypass set | 18 | 4 (22.2%) | 3 (16.7%) | 0 |
-| All kept | 1102 | 724 (65.7%) | 565 (51.3%) | 440 (39.9%) |
+| All kept | 1102 | 715 (64.9%) | 555 (50.4%) | 440 (39.9%) |
 
 Heuristic-only labels are circular: the label comes from the same heuristics
 the scanner uses, so that row measures agreement, not detection. The non-PHP
 rules are weaker than the PHP rules. The bypass set has 18 samples from one
 repository, and none of them reach high.
 
-On the clean side, all 38563 files: 132 flagged at ≥25 (0.34%), 24 at ≥40
-(0.06%), and 2 at ≥60 (0.005%).
+On the clean side, all 38563 files: 30 flagged at ≥25 (0.08%), 0 at ≥40, and
+0 at ≥60. Before/after at ≥25, holdout clean flagged went from 33/11752 to
+9/11752 and dev from 99/26811 to 21/26811. Dev recall at ≥25 moved from
+193/201 = 96.0% to 190/201 = 94.5%: three dev shells whose only evidence was a
+quoted-string `eval()` or a same-name method call dropped below the threshold.
+That trade is recorded here because it costs more than one percentage point of
+dev recall, and the false-positive reduction (99 to 21 on dev) is the reason
+for it. Holdout recall at ≥25 did not move.
 
-### Holdout recall by family
+### Holdout misses at ≥25
 
-| Family | ≥25 | ≥40 | ≥60 |
-| --- | --- | --- | --- |
-| b374k | 3/3 | 2/3 | 1/3 |
-| c99 | 21/22 | 21/22 | 20/22 |
-| godzilla | 4/4 | 0/4 | 0/4 |
-| phpspy | 3/3 | 3/3 | 3/3 |
-| r57 | 11/12 | 10/12 | 10/12 |
-| upfile | 30/36 | 26/36 | 24/36 |
-| wso | 5/6 | 5/6 | 4/6 |
-| All without upfile | 47/50 = 94.0% | 41/50 = 82.0% | 38/50 = 76.0% |
-
-Godzilla is detected at ≥25 (4/4), but all four files fall between 25 and 39,
-so the family has 0/4 at ≥40. The upfile label is weak: the family name comes
-from a folder, not from a banner, so its row is reported apart from the total.
+The nine holdout shells below medium in the 0.4.0 run are, by family: upfile 6,
+r57 1, c99 1, and wso 1. The other holdout families are fully recalled at ≥25:
+b374k 3/3, godzilla 4/4, and phpspy 3/3. The upfile label is weak: the family
+name comes from a folder, not from a banner. Without upfile, holdout recall at
+≥25 is 47/50 = 94.0%, unchanged from 0.3.1. Per-family figures at ≥40 and ≥60
+are not published for 0.4.0 because the harness report does not record them;
+only the totals above are claimed.
 
 Context signals cannot be measured on this corpus. The files are downloads,
 with no site around them, so neighbour and deployment-path signals are absent.
 The tables report the content score. The full score with context keeps the same
 holdout recall and flags 28 more clean holdout files at ≥25.
 
-ClamAV 1.4.7 with database 28210 ran on the same 39665 files. It flagged 330
-of 1102 shells (29.9%): 237 of the 658 main PHP shells, 93 of the 436 non-PHP
-shells, and 0 of the 18 bypass samples. It flagged 0 of the 38563 clean files.
-The counts come from `tools/benchmark.py --comparators`, not from a guess.
+ClamAV 1.4.7 with database 28210 ran on the same 39665 files in the 0.3.1
+benchmark (the 0.4.0 run above was made without `--comparators`). It flagged
+330 of 1102 shells (29.9%): 237 of the 658 main PHP shells, 93 of the 436
+non-PHP shells, and 0 of the 18 bypass samples. It flagged 0 of the 38563 clean
+files. The corpus is unchanged, so those counts still describe how much of it
+carries a ClamAV signature; they are not a 0.4.0 measurement.
+
+### Fresh clean projects (not used for tuning) — headline FP figures
+
+Two official releases never used to set the rules were measured once with
+0.4.0: Nextcloud 30.0.0 flagged 98 of 21471 scanned files at ≥25 (1 at ≥40, 0
+at ≥60) and Drupal 11.1.0 flagged 9 of 15772 at ≥25 (0 at ≥40 and ≥60).
+Combined: **107/37243 flagged at ≥25 (0.29%), 1 at ≥40, and 0 at ≥60**. The
+public 0.3.1 scanner on the same trees flagged 111/37243 at ≥25 (Nextcloud
+104→98; Drupal 7→9), so the fresh trees barely move between
+releases even though the tuning corpus improves sharply. No rule was
+adjusted after seeing those counts. Nextcloud's higher ≥25 rate is a
+known limitation of this release: 83 of its 98 findings are location-only
+(`apps/files/` matches the untrusted `files` directory name) and 10 more are
+PHP snippets quoted in the administrator documentation. The categories are
+detailed in `docs/BENCHMARK.md`; no rule was tuned on them. Treat the fresh-clean ≥25 rate, not the holdout rate, as
+the expected false-positive level on a large unseen PHP codebase.
 
 ### Before and after the label rules
 
@@ -588,10 +655,11 @@ What the scanner assumes and where it stops is in
   framework can look suspicious for the wrong reasons.
 - No deobfuscation engine. Encoded payloads are flagged, not decoded and
   analysed.
-- Media and archive files are read at their edges only: the first and last
-  8 KiB. A payload placed in the middle of a large asset is not seen. Archive
-  members are not opened, so a shell inside a zip is found only if the archive
-  itself carries a signature.
+- Media files are read at their edges only: the first and last 8 KiB. A payload
+  placed in the middle of a large asset is not seen. Archives are opened in
+  memory, but a member that exceeds the byte, count, ratio, or depth limits is
+  skipped, and a member without a source extension is only read when its first
+  bytes look like code.
 - `exposed` checks the bundled catalogue plus whatever `--path` and
   `--wordlist` add. It does not crawl links or guess names, so a path nobody
   listed is not checked, and a custom 404 page that returns a valid-looking
@@ -609,6 +677,7 @@ What the scanner assumes and where it stops is in
 - Symlinks are skipped by default. `--follow-symlinks` follows both file and
   directory links, and a directory already visited by its real path is skipped,
   so a link back to a parent cannot make the walk loop or scan a tree twice.
+  Traversal is iterative, so a deeply nested tree cannot raise `RecursionError`.
 - Files over 2 MiB are skipped unless `--max-size` raises the limit.
 - A file with no known extension is judged by its first 512 bytes. A shell that
   puts its open tag past that window is skipped. An explicit `--ext` list turns

@@ -18,6 +18,8 @@ from shellsweep.cli import EXIT_CLEAN, main
 from shellsweep.update import (
     CACHE_TTL_SECONDS,
     ENV_DISABLE,
+    FAILED_TTL_SECONDS,
+    UP_TO_DATE_TTL_SECONDS,
     format_notice,
     is_newer,
     latest_version,
@@ -87,6 +89,51 @@ def test_latest_version_refreshes_a_stale_cache(tmp_path: Path) -> None:
         == "0.2.4"
     )
     assert json.loads(cache.read_text(encoding="utf-8"))["latest"] == "0.2.4"
+
+
+def test_up_to_date_cache_is_rechecked_soon(tmp_path: Path) -> None:
+    cache = tmp_path / "update.json"
+    now = time.time()
+    cache.write_text(json.dumps({"checked_at": now, "latest": "0.0.1"}), encoding="utf-8")
+
+    def fetch() -> str | None:
+        return "0.2.4"
+
+    assert (
+        latest_version(now=now + UP_TO_DATE_TTL_SECONDS - 1, fetch=fetch, cache_path=cache)
+        == "0.0.1"
+    )
+    assert (
+        latest_version(now=now + UP_TO_DATE_TTL_SECONDS + 1, fetch=fetch, cache_path=cache)
+        == "0.2.4"
+    )
+
+
+def test_known_update_is_kept_for_a_day(tmp_path: Path) -> None:
+    cache = tmp_path / "update.json"
+    now = time.time()
+    cache.write_text(json.dumps({"checked_at": now, "latest": "99.0.0"}), encoding="utf-8")
+
+    calls: list[bool] = []
+
+    def fetch() -> str | None:
+        calls.append(True)
+        return "0.2.4"
+
+    assert (
+        latest_version(now=now + CACHE_TTL_SECONDS - 1, fetch=fetch, cache_path=cache) == "99.0.0"
+    )
+    assert calls == []
+
+
+def test_a_failed_check_is_retried_after_a_short_delay(tmp_path: Path) -> None:
+    cache = tmp_path / "update.json"
+    now = time.time()
+    assert latest_version(now=now, fetch=lambda: None, cache_path=cache) is None
+    assert (
+        latest_version(now=now + FAILED_TTL_SECONDS + 1, fetch=lambda: "0.2.4", cache_path=cache)
+        == "0.2.4"
+    )
 
 
 def test_latest_version_remembers_a_failed_check(tmp_path: Path) -> None:

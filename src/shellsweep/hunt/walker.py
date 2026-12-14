@@ -254,14 +254,28 @@ class Walker:
     _visited: set[str] = field(default_factory=set, init=False, repr=False)
 
     def walk(self) -> Iterator[FileEntry]:
-        """Yield each scannable :class:`FileEntry` under the root."""
+        """Yield each scannable :class:`FileEntry` under the root.
+
+        The traversal keeps an explicit stack instead of recursing. A directory
+        tree even a hostile uploader can build with a loop of ``mkdir`` calls is
+        deeper than Python's recursion limit, and a ``RecursionError`` in the
+        middle of a scan is a crash, not a finding. The stack also keeps the
+        same depth-first order the recursive walk had.
+        """
         root = self.root.resolve()
         self._visited.clear()
         # ``os.scandir`` is markedly faster than ``Path.rglob`` on large trees
         # because it caches stat information from the directory read.
-        yield from self._walk_dir(root)
+        pending = [root]
+        while pending:
+            directory = pending.pop()
+            children: list[Path] = []
+            yield from self._walk_dir(directory, children)
+            # Reverse so the sorted children are entered in name order.
+            pending.extend(reversed(children))
 
-    def _walk_dir(self, directory: Path) -> Iterator[FileEntry]:
+    def _walk_dir(self, directory: Path, children: list[Path]) -> Iterator[FileEntry]:
+        """Yield the files in one directory and append its subdirectories."""
         real = os.path.realpath(directory)
         if real in self._visited:
             self.stats.skipped_symlink += 1
@@ -269,10 +283,9 @@ class Walker:
         self._visited.add(real)
         try:
             entries = list(os.scandir(directory))
-        except PermissionError:
-            self.stats.skipped_unreadable += 1
-            return
         except OSError:
+            # A directory that disappeared between the parent read and this
+            # open, or one the scanner may not read, is skipped, not fatal.
             self.stats.skipped_unreadable += 1
             return
 
@@ -293,7 +306,7 @@ class Walker:
                 if name in self.excludes or lower_name in self.excludes:
                     self.stats.skipped_excluded += 1
                     continue
-                yield from self._walk_dir(Path(entry.path))
+                children.append(Path(entry.path))
                 continue
 
             if is_symlink and not self.follow_symlinks:

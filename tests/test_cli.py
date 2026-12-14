@@ -26,12 +26,37 @@ def test_version_exits_zero(capsys) -> None:
     with pytest.raises(SystemExit) as excinfo:
         main(["--version"])
     assert excinfo.value.code == 0
+    assert "shellsweep " in capsys.readouterr().out
+
+
+def test_version_also_runs_the_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[bool] = []
+
+    def fake_maybe_notify_update(**kwargs: bool) -> None:
+        calls.append(True)
+
+    monkeypatch.setattr("shellsweep.cli.update.maybe_notify_update", fake_maybe_notify_update)
+    with pytest.raises(SystemExit):
+        main(["--version"])
+    assert calls == [True]
 
 
 def test_no_command_is_a_usage_error() -> None:
     with pytest.raises(SystemExit) as excinfo:
         main([])
     assert excinfo.value.code == 2
+
+
+def test_list_rules_also_runs_the_update_check(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    calls: list[bool] = []
+
+    def fake_maybe_notify_update(**kwargs: bool) -> None:
+        calls.append(True)
+
+    monkeypatch.setattr("shellsweep.cli.update.maybe_notify_update", fake_maybe_notify_update)
+    assert main(["hunt", "--list-rules"]) == EXIT_CLEAN
+    assert calls == [True]
+    capsys.readouterr()
 
 
 def test_clean_scan_exits_zero(make_tree, capsys) -> None:

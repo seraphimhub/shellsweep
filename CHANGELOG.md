@@ -2,6 +2,105 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
+## [0.4.0] - 2026-12-14
+
+### Added
+
+- **Optional YARA signals (experimental).** `hunt --yara-rules DIR` compiles
+  `*.yar` / `*.yara` files and adds their matches to the score. `weight` or
+  `severity` sets the contribution; `description`, `author`, and `reference`
+  are read from meta. A broken rule exits 2 naming the file, and a missing
+  `yara-python` prints an install hint. The library is an extra
+  (`shellsweep[yara]`), never a core dependency. Two inert example rules ship
+  in `docs/examples/yara/`.
+- **A false-positive gate in CI.** The `fp-gate` job downloads the official
+  WordPress 6.8.2 tarball, checks its pinned hash, and fails when
+  `tools/fp_gate.py` finds more than three files at ≥25. The limit comes from a
+  measured run on that exact tarball (3 finding(s) in 3,183 scanned files), not
+  a guess. The gate tree is core only; it does not include the extra plugins
+  used in the benchmark corpus, so it is a regression tripwire, not proof that a
+  rule change is clean on every project.
+- **Archive members are inspected without extracting them.** Zip, tar, tar.gz,
+  tar.bz2, tar.xz, and single-stream gzip/bzip2/xz files are opened in memory;
+  members holding source are scored with the normal rules and reported as
+  `archive.zip!member.php`. Nested archives are followed to a bounded depth.
+  Total bytes, member count, compression ratio, and nesting depth are capped;
+  path traversal names are skipped. Nothing is written to disk. Contents of a
+  compressed member whose decompression looks like a bomb are not read.
+
+### Fixed
+
+- **The update notice was easy to miss.** `--version` and `--list-rules` now run
+  the same check as a scan, so the commands users run to see what is installed
+  also report a newer release. A cached "up to date" answer is rechecked after
+  one hour instead of 24, and a failed PyPI request is retried after 15 minutes
+  instead of being remembered for a day.
+- **Twenty-six clean findings at ≥25 came from extensionless files.** Scanning
+  files without a known suffix added 192 files to the clean corpus and 26
+  findings to the 0.3.1 run (106 to 132). Three were `#!/usr/bin/env` scripts
+  whose shebang matched the generic `ENV` alternative in the CGI rule; the
+  other 23 were Symfony `.phpt` fixtures that evaluate a fixed string. The CGI
+  rule now requires `$ENV`/`%ENV` or `param()`, and `eval()` on a quoted literal
+  no longer scores in either the YAML rule or its heuristic twin. The same
+  extensionless set now contributes no finding at ≥25. On the benchmark corpus
+  this costs 1.5 points of dev recall at ≥25 (193/201 to 190/201) while dev
+  clean findings at ≥25 fall from 99 to 21; holdout recall at ≥25 is unchanged
+  (77/86). The trade is deliberate and recorded in docs/BENCHMARK.md. The three
+  dev shells lost at ≥25 all earned their old `php.eval` weight (25) from an
+  `eval()` whose first token is a quoted literal: `eval("\$x=gzin"."flate(...)")`
+  in b374k 2.2 (score 25 to 0), a JavaScript `eval("(" + responseText + ")")`
+  inside a PHP file in the blackbin sample (37 to 12, kept alive only by an
+  input-to-`extract()` signal), and `eval("?>".base64_decode(...))` in
+  WSO_base64 (42 to 21, kept alive by the entropy and decoder signals). The
+  evasion risk is direct: wrapping a payload as `eval("literal" . $decoded)`
+  or `eval('literal' . base64_decode(...))` sheds those 25 points, so a shell
+  built that way must be caught by its other signals (entropy, decoder stack,
+  input flow) or it stays below medium. No rule was re-added for this release,
+  because the quoted-literal shape is exactly what 23 clean Symfony fixtures
+  use; closing it needs a measured way to tell a literal prefix that decorates
+  a decoder call from a literal a test evaluates.
+- **A method with the same name as a PHP function was reported as execution.**
+  `$redis->eval()`, `$host->exec()`, `public function exec()`, and an empty
+  `eval()` in an error string no longer match the command-execution rules.
+- **A bare `getenv()` was treated as request input.** Only a header lookup such
+  as `getenv('HTTP_X_CMD')` is attacker-controlled; a CLI wrapper reading its
+  own environment is no longer a taint source.
+- **A comparison was read as a function-name assignment.** `$id = 'eval' ===
+  $command` no longer matches the indirect-call rule.
+- **Plain `Symlink` was a panel marker.** It is a PHP function and an ordinary
+  word in comments; the marker rule keeps the defacement phrases only.
+- **A very deep tree no longer crashes the walker.** The recursive directory
+  walk could raise `RecursionError` around 1000 levels; traversal now uses an
+  explicit stack and keeps the same depth-first order.
+- **`exposed` no longer follows a redirect to another host.** `urllib` followed
+  the redirect before the final URL was checked, so a target could turn a
+  read-only check into a request to an internal service. Redirects are refused
+  before a request is sent; same-host redirects still work. A refused redirect is
+  reported in `errors` and never produces a finding.
+
+### Not included
+
+The following items from the 0.4.0 work plan are deliberately absent. They
+would change scores or add surface area that has not been measured on the dev
+split, and this release prefers a smaller, verifiable set of changes.
+
+- **Static PHP deobfuscation** (constant folding, alias resolution, layered
+  decode and rescan). The decoder work needs its own FP measurement on the dev
+  split; shipping it unmeasured would risk both recall and the CI gate.
+- **Deeper dataflow** beyond one intermediate variable, array fields, and
+  helper arguments. The current six-line, one-hop check stays.
+- **Other-language rules for Python, Node, Ruby, and Go** behind a new default
+  extension set. The clean corpus for those languages is not available here, so
+  there is no measured FP rate to justify turning them on. `--ext` can already
+  be used to scan those files with the existing signatures.
+- **Non-PHP recall work and Godzilla coverage.** The non-PHP set still scores
+  low; a content rule tuned without a larger clean non-PHP corpus would risk
+  false positives.
+- **Ecosystem extras**: CI/GitLab templates, `--webhook`, a standalone HTML
+  report, `--header`, `--proxy`, basic/bearer auth, limited crawling, and
+  `README.id.md`. No external delivery is performed by this release.
+- **Quarantine/restore and `.deb`/`.rpm` packages** remain planned, not shipped.
+
 ## [0.3.1] - 2026-12-14
 
 A measurement release. Every detection rule is unchanged: apart from the

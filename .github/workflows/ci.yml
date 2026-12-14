@@ -133,6 +133,30 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  fp-gate:
+    name: false-positive gate (WordPress core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Install the scanner
+        run: pip install -e .
+      # A failure here is a network/integrity failure (job red, nothing learnt
+      # about rules). Only the fp_gate step below can fail for too many findings.
+      - name: Download and verify the clean corpus
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wordpress.tar.gz" \
+            https://wordpress.org/wordpress-6.8.2.tar.gz
+          echo "d85a72e392bfe866816b3c2ebc6a44699072aa50cc3a620f1c4ed2f13b645e2b  $RUNNER_TEMP/wordpress.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/wp"
+          tar -xzf "$RUNNER_TEMP/wordpress.tar.gz" -C "$RUNNER_TEMP/wp"
+      # The limit comes from a real run of this exact tree, recorded in
+      # docs/BENCHMARK.md. Raise it only with a measured reason and a docs change.
+      - name: Fail if clean findings rise above the pinned limit
+        run: python tools/fp_gate.py "$RUNNER_TEMP/wp/wordpress" --max 3 --json-out "$RUNNER_TEMP/fp.json"
+
   audit:
     name: audit (pip-audit)
     runs-on: ubuntu-latest

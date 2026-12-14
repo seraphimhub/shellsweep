@@ -14,6 +14,8 @@ from shellsweep.exposed.checker import (
     EXTRA_KIND,
     CheckResult,
     PathSpec,
+    _host_port,
+    _same_host,
     collapse_git_findings,
     normalise_target,
 )
@@ -61,6 +63,10 @@ ROUTES[FLAKY_PATH] = (200, "text/plain", ENV_BODY.encode())
 ROUTES[NEW_EXPOSURE_PATH] = (200, "text/plain", ENV_BODY.encode())
 SAME_HOST_REDIRECT = "/redirect-same.php"
 OFFSITE_REDIRECT = "/redirect-offsite.php"
+#: The body behind a cross-host redirect. Counting hits proves the client never
+#: followed it, which a check on the final URL alone cannot show.
+OFFSITE_TARGET = "/offsite-target.php"
+OFFSITE_HITS: list[str] = []
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -69,6 +75,8 @@ class Handler(BaseHTTPRequestHandler):
     offsite_base = ""
 
     def do_GET(self) -> None:  # noqa: N802 - http.server API
+        if self.path == OFFSITE_TARGET:
+            OFFSITE_HITS.append(self.path)
         if self.path == FLAKY_PATH:
             with FLAKY_LOCK:
                 FLAKY_ATTEMPTS.append(1)
@@ -85,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
             self._redirect("/.env")
             return
         if self.path == OFFSITE_REDIRECT:
-            self._redirect(f"{Handler.offsite_base}/.env")
+            self._redirect(f"{Handler.offsite_base}{OFFSITE_TARGET}")
             return
         if self.path == SLOW_PATH:
             # Outlive the client timeout without answering a byte.
@@ -142,6 +150,7 @@ def offsite_server():
     host, port = httpd.server_address[:2]
     previous = Handler.offsite_base
     Handler.offsite_base = f"http://{host}:{port}"
+    OFFSITE_HITS.clear()
     try:
         yield Handler.offsite_base
     finally:
@@ -544,6 +553,16 @@ def write_catalogue(tmp_path, path: str, kind: str):
     return catalogue
 
 
+def test_same_host_ignores_userinfo_and_default_ports() -> None:
+    # Credentials in a redirect URL must never reach an error message, and an
+    # explicit default port is still the same destination.
+    assert _host_port("http://user:s3cr3t@example.com/x") == ("example.com", 80)
+    assert _same_host("http://user:s3cr3t@example.com:80/x", "http://example.com")
+    assert _same_host("https://example.com/x", "https://example.com:443/")
+    assert not _same_host("https://example.com:8443/x", "https://example.com")
+    assert not _same_host("https://other.example/x", "https://example.com")
+
+
 def test_same_host_redirect_is_followed(server: str, tmp_path) -> None:
     catalogue = write_catalogue(tmp_path, SAME_HOST_REDIRECT.lstrip("/"), "env")
     report = check_paths(server, paths_file=catalogue, delay=0)
@@ -556,6 +575,10 @@ def test_cross_host_redirect_is_not_reported(server: str, offsite_server: str, t
     report = check_paths(server, paths_file=catalogue, delay=0)
     # The redirect leaves the target host, so nothing on it can be judged.
     assert report.results == []
+    # More importantly, the redirect was refused before a request was sent to
+    # the other host. Checking the final URL after urlopen followed it would
+    # have contacted the offsite server and still passed this assertion.
+    assert OFFSITE_HITS == []
 
 
 def test_slow_response_is_recorded_as_error(server: str, tmp_path) -> None:

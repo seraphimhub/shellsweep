@@ -13,6 +13,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from . import __version__, update
 from .exposed import baseline as exposed_baseline
@@ -26,6 +27,7 @@ from .hunt.scanner import (
     scan,
     write_baseline,
 )
+from .hunt.yara_scan import YaraRuleError, YaraRuleSet
 from .report import json_report, sarif, table, theme
 
 EXIT_CLEAN = 0
@@ -38,6 +40,35 @@ PROG = "shellsweep"
 #: is at or above the chosen one.
 LEVEL_RANK = {"low": 1, "medium": 2, "high": 3}
 CONFIDENCE_LEVEL = {"confirmed": "high", "likely": "medium", "possible": "low"}
+
+
+class _VersionAction(argparse.Action):
+    """Print the version, then give the same update notice as a scan.
+
+    ``argparse``'s built-in version action exits during parsing, before the
+    post-command check runs. Users type ``--version`` to see whether they are
+    current, so this action must report a newer release as well.
+    """
+
+    def __init__(
+        self,
+        option_strings: Sequence[str],
+        dest: str,
+        default: str | None = None,
+        help: str | None = None,
+    ) -> None:
+        super().__init__(option_strings, dest, nargs=0, default=default, help=help)
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        print(f"{PROG} {__version__}")
+        update.maybe_notify_update()
+        parser.exit()
 
 
 def _add_update_flags(parser: argparse.ArgumentParser) -> None:
@@ -83,7 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         epilog="Read-only: hunt never modifies or deletes anything it scans.",
     )
-    parser.add_argument("--version", action="version", version=f"{PROG} {__version__}")
+    parser.add_argument("--version", action=_VersionAction, help="show the version and exit")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     _add_hunt_parser(subparsers)
@@ -151,6 +182,16 @@ def _add_hunt_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
         "--no-context",
         action="store_true",
         help="disable location, filename, permission, and magic-byte checks",
+    )
+    hunt.add_argument(
+        "--yara-rules",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help=(
+            "add signals from YARA rules in DIR (needs the optional "
+            "shellsweep[yara] extra; experimental)"
+        ),
     )
     hunt.add_argument("--json", action="store_true", help="emit JSON instead of a table")
     hunt.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0")
@@ -339,6 +380,15 @@ def run_hunt(args: argparse.Namespace) -> int:
         print(f"{PROG}: error: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
+    extra_signals = None
+    if args.yara_rules is not None:
+        try:
+            yara_rules = YaraRuleSet.from_directory(args.yara_rules)
+        except (FileNotFoundError, YaraRuleError) as exc:
+            print(f"{PROG}: error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        extra_signals = yara_rules.signals
+
     try:
         result = scan(
             args.path,
@@ -349,6 +399,7 @@ def run_hunt(args: argparse.Namespace) -> int:
             excludes=_coerce_excludes(args.exclude),
             max_bytes=args.max_size,
             follow_symlinks=args.follow_symlinks,
+            extra_signals=extra_signals,
         )
     except (FileNotFoundError, ValueError) as exc:
         print(f"{PROG}: error: {exc}", file=sys.stderr)
@@ -544,9 +595,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         parser.print_help(sys.stderr)
         return EXIT_ERROR
-    # A usage error is not the moment to talk about updates, and --list-rules
-    # is a local inspection that should stay offline.
-    if code != EXIT_ERROR and not getattr(args, "list_rules", False):
+    # A usage error is not the moment to talk about updates. Every other mode,
+    # including --list-rules and --version, reports a newer release.
+    if code != EXIT_ERROR:
         update.maybe_notify_update(
             force=args.check_update,
             enabled=not args.no_update_check,

@@ -45,7 +45,20 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
   extensionless set now contributes no finding at ≥25. On the benchmark corpus
   this costs 1.5 points of dev recall at ≥25 (193/201 to 190/201) while dev
   clean findings at ≥25 fall from 99 to 21; holdout recall at ≥25 is unchanged
-  (77/86). The trade is deliberate and recorded in docs/BENCHMARK.md.
+  (77/86). The trade is deliberate and recorded in docs/BENCHMARK.md. The three
+  dev shells lost at ≥25 all earned their old `php.eval` weight (25) from an
+  `eval()` whose first token is a quoted literal: `eval("\$x=gzin"."flate(...)")`
+  in b374k 2.2 (score 25 to 0), a JavaScript `eval("(" + responseText + ")")`
+  inside a PHP file in the blackbin sample (37 to 12, kept alive only by an
+  input-to-`extract()` signal), and `eval("?>".base64_decode(...))` in
+  WSO_base64 (42 to 21, kept alive by the entropy and decoder signals). The
+  evasion risk is direct: wrapping a payload as `eval("literal" . $decoded)`
+  or `eval('literal' . base64_decode(...))` sheds those 25 points, so a shell
+  built that way must be caught by its other signals (entropy, decoder stack,
+  input flow) or it stays below medium. No rule was re-added for this release,
+  because the quoted-literal shape is exactly what 23 clean Symfony fixtures
+  use; closing it needs a measured way to tell a literal prefix that decorates
+  a decoder call from a literal a test evaluates.
 - **A method with the same name as a PHP function was reported as execution.**
   `$redis->eval()`, `$host->exec()`, `public function exec()`, and an empty
   `eval()` in an error string no longer match the command-execution rules.

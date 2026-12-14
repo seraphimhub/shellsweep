@@ -81,6 +81,14 @@ The holdout has 86 PHP shells. 52 of them (60%) come from one group,
 `blackarch-webshells/php`; the clean holdout is matomo plus laravel. That is a
 narrow base, and the confidence interval is wide.
 
+Independence caveat (0.4.0): the clean holdout is **not** a fully independent
+sample. False-positive patterns from Laravel were inspected while the rules
+in this release were being tuned (for example the `bin/*.sh` and
+extensionless shebang findings), and Laravel sits on the holdout side, so its
+FP rate understates the rate on unseen code. The headline FP figures for
+0.4.0 are therefore the fresh-clean projects in the next section, which were
+downloaded after tuning and never used to adjust a rule.
+
 ## Metrics
 
 - Content score: the scanner score with the location, filename, permission, and
@@ -212,10 +220,41 @@ threshold was changed afterwards):
 | Drupal 11.1.0 | ftp.drupal.org | `1c4e256edcffdea036faff6d6e339efbacbdfabc89d9010dec536ba7a32d53f3` | 15772 | 9 (0.06%) | 0 | 0 |
 
 Nextcloud is noisier at ≥25 than the tuning corpus (0.46% vs 0.08% on dev);
-that is reported as measured. At ≥40 both projects are effectively clean
-(1 of 37243 combined). These trees are not part of the dev/holdout split and
+that is reported as measured. Combined, the two fresh projects flag
+**107/37243 at ≥25 (0.29%), 1 at ≥40, and 0 at ≥60**. At ≥40 both projects
+are effectively clean. These trees are not part of the dev/holdout split and
 must not be used to tune the next change without being replaced by a new
 fresh set.
+
+Nextcloud FP categories at ≥25 (limitation of this release, measured on the
+candidate; no rule was changed in response): 83 of the 98 findings carry only
+the `context.code_in_untrusted_dir` signal. All 85 in that family sit under
+`apps/files/`, where the second path component is literally named `files` —
+one of the untrusted directory names — so ordinary PHP of the bundled Files
+app is flagged by location alone (score 30, or 38 with an additional
+dynamic-include signal in 2 files). The next group is documentation: 10
+files under `core/doc/.../*.rst.txt` score 34 on `shell.php_in_static_file`
+because the administrator docs quote PHP snippets. The remaining findings
+are individual content signals in `updater/updater.phar` (51, the only ≥40
+finding), one `assert`/`eval` file, and one command-execution-plus-decoder
+file. In short: on Nextcloud the ≥25 rate is dominated by one directory name
+colliding with a bundled app, not by content rules — operators of such a
+tree should expect that class of finding and judge it by the reason shown.
+
+Before/after on the same fresh trees, public 0.3.1 vs candidate 0.4.0
+(measured with each version's own scanner; 0.3.1 has no archive-member
+scanning, so its counts cover files as they sit on disk):
+
+| Project | ≥25: 0.3.1 → 0.4.0 | ≥40: 0.3.1 → 0.4.0 | ≥60 |
+| --- | --- | --- | --- |
+| Nextcloud 30.0.0 (21471 scanned) | 104 → 98 | 2 → 1 | 0 → 0 |
+| Drupal 11.1.0 (15772 scanned) | 7 → 9 | 0 → 0 | 0 → 0 |
+| Combined (37243 scanned) | 111/37243 → 107/37243 | 2 → 1 | 0 → 0 |
+
+The fresh trees therefore move only slightly between releases (111 to 107 at
+≥25 combined), unlike the tuning corpus, where the same fixes move dev from
+99 to 21. Drupal goes the other way by two files. Both directions are
+reported as measured; no rule was adjusted on these trees.
 
 ## False-positive gate in CI
 
@@ -241,6 +280,14 @@ PYTHONPATH=src python tools/fp_gate.py /path/to/wordpress-6.8.2 --max 3
 ClamAV is not part of the gate: its database changes independently of the
 scanner, so a signature update could fail a build for a reason unrelated to the
 change under review.
+
+Failure modes are kept distinct. The download step uses `curl --retry 3` and
+fails the job on a network or HTTP error before the gate runs; `sha256sum -c`
+likewise fails on a corrupted or substituted tarball. Only after a verified
+download does `fp_gate.py` run, and its exit 1 (count above `--max 3`) is the
+sole false-positive failure. A red download step therefore means “could not
+fetch the corpus”, never “too many findings”, and the job should be re-run
+rather than treated as a rule regression.
 
 ## Reproduce
 

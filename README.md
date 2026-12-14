@@ -136,8 +136,9 @@ Rules are `*.yar` / `*.yara` files in one directory. `weight` (0-100) or
 is the reason, and `author` and `reference` appear in the JSON signal. A broken
 rule fails with exit 2 naming the file. This extra is experimental: the core
 has no YARA dependency, and `--yara-rules` without the extra prints an install
-hint instead of a traceback. Two example rules are in
-`docs/examples/yara/example_rules.yar`.
+hint instead of a traceback. Each rule file may spend at most 10 seconds
+matching one file; on timeout that file simply gets no signal from that rule
+file. Two example rules are in `docs/examples/yara/example_rules.yar`.
 
 Example output:
 
@@ -365,7 +366,9 @@ control so a change can be reviewed and reverted.
   opened in memory. Source-bearing members are scored with the normal rules and
   reported as `archive.zip!member.php`, including nested archives. Total bytes,
   member count, compression ratio, and nesting depth are capped, path-traversal
-  names are skipped, and nothing is extracted to disk.
+  names are skipped, and nothing is extracted to disk. Archive inspection is
+  **on by default** in every `hunt` run; 0.4.0 has no flag to turn it off, so a
+  clean deployment bundle with a flagged member will be reported per member.
 
 **JSP, ASPX, and CGI**
 
@@ -508,6 +511,12 @@ The holdout has 86 PHP shells, and 60% of them come from one group. Its clean
 side has two projects, matomo and laravel. With 86 samples the confidence
 interval is wide; read these numbers as a range, not a point.
 
+The **holdout clean side is not fully independent**: false-positive patterns
+from Laravel were inspected while the rules in this release were being tuned,
+and Laravel sits on the holdout side. Its FP rate is therefore optimistic.
+The headline false-positive figures for this release are the fresh-clean
+projects below, which were never used for tuning.
+
 ### Holdout, content score
 
 | Threshold | Recall | Clean flagged | FP rate |
@@ -574,12 +583,21 @@ non-PHP shells, and 0 of the 18 bypass samples. It flagged 0 of the 38563 clean
 files. The corpus is unchanged, so those counts still describe how much of it
 carries a ClamAV signature; they are not a 0.4.0 measurement.
 
-### Fresh clean projects (not used for tuning)
+### Fresh clean projects (not used for tuning) — headline FP figures
 
 Two official releases never used to set the rules were measured once with
 0.4.0: Nextcloud 30.0.0 flagged 98 of 21471 scanned files at ≥25 (1 at ≥40, 0
-at ≥60) and Drupal 11.1.0 flagged 9 of 15772 at ≥25 (0 at ≥40 and ≥60). No
-rule was adjusted after seeing those counts; see `docs/BENCHMARK.md`.
+at ≥60) and Drupal 11.1.0 flagged 9 of 15772 at ≥25 (0 at ≥40 and ≥60).
+Combined: **107/37243 flagged at ≥25 (0.29%), 1 at ≥40, and 0 at ≥60**. The
+public 0.3.1 scanner on the same trees flagged 111/37243 at ≥25 (Nextcloud
+104→98; Drupal 7→9), so the fresh trees barely move between
+releases even though the tuning corpus improves sharply. No rule was
+adjusted after seeing those counts. Nextcloud's higher ≥25 rate is a
+known limitation of this release: 83 of its 98 findings are location-only
+(`apps/files/` matches the untrusted `files` directory name) and 10 more are
+PHP snippets quoted in the administrator documentation. The categories are
+detailed in `docs/BENCHMARK.md`; no rule was tuned on them. Treat the fresh-clean ≥25 rate, not the holdout rate, as
+the expected false-positive level on a large unseen PHP codebase.
 
 ### Before and after the label rules
 

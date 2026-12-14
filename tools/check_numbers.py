@@ -94,11 +94,22 @@ def build_checks(
     return checks
 
 
+def fresh_checks(document: dict[str, Any], label: str) -> list[tuple[str, str]]:
+    """Return the combined fresh-clean fragment that must appear in the docs."""
+    scanned = sum(int(entry["scanned"]) for entry in document.values())
+    flagged = sum(int(entry["flagged"]["25"]) for entry in document.values())
+    return [(f"{label} fresh-clean combined at >=25", f"{flagged}/{scanned}")]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", required=True)
     parser.add_argument("--baseline", required=True)
     parser.add_argument("--fp-gate", required=True)
+    parser.add_argument("--fresh", default=None, help="fresh-clean measurement JSON (candidate)")
+    parser.add_argument(
+        "--fresh-baseline", default=None, help="fresh-clean measurement JSON (previous release)"
+    )
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
     args = parser.parse_args(argv)
 
@@ -107,6 +118,10 @@ def main(argv: list[str] | None = None) -> int:
         baseline = load(args.baseline)
         gate = load(args.fp_gate)
         checks = build_checks(report, baseline, gate)
+        if args.fresh:
+            checks.extend(fresh_checks(load(args.fresh), "candidate"))
+        if args.fresh_baseline:
+            checks.extend(fresh_checks(load(args.fresh_baseline), "baseline"))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"check-numbers: cannot build the checks: {exc}", file=sys.stderr)
         return 2

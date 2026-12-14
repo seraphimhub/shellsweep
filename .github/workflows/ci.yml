@@ -143,6 +143,8 @@ jobs:
           python-version: "3.12"
       - name: Install the scanner
         run: pip install -e .
+      # A failure here is a network/integrity failure (job red, nothing learnt
+      # about rules). Only the fp_gate step below can fail for too many findings.
       - name: Download and verify the clean corpus
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/wordpress.tar.gz" \

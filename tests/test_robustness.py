@@ -15,6 +15,7 @@ import json
 import os
 import random
 import stat
+import sys
 import time
 from pathlib import Path
 
@@ -120,6 +121,10 @@ def test_hunt_cli_never_writes_to_the_target(tmp_path: Path, capsys) -> None:
     assert before == after, "the hunt command modified the tree it scanned"
 
 
+@pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="PATH_MAX (1024) cannot hold a 1100-deep tree under the pytest tmp dir",
+)
 def test_a_very_deep_tree_is_scanned_without_recursion_error(
     tmp_path: Path, ruleset: RuleSet
 ) -> None:

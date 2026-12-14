@@ -26,7 +26,7 @@ It is read-only. `hunt` never deletes, quarantines, or rewrites a file, and
 
 ## Project status
 
-0.3.0 is published on PyPI. The version stays in 0.x until the detection rules
+0.3.1 is published on PyPI. The version stays in 0.x until the detection rules
 settle, so a minor release can change a score or a rule id. Things you can
 build on do not change inside 0.x: the exit codes, the `confirmed` / `likely` /
 `possible` levels, and the field names of the JSON documents. Output only gains
@@ -451,36 +451,137 @@ These are stable so the tool can run from cron or CI without parsing output.
 
 ## Benchmarks
 
-Measured on a local corpus, not a guarantee:
+Measured on 2026-12-14 with the 0.3.1 tree, seed `20261210`, dev fraction 0.7.
+The version string was raised after the run, so the run itself records 0.3.0; no
+detection rule differs between the two. The run manifest is
+`benchmarks/corpus-manifest-2026-12-14.json`, SHA256
+`909cce6a0795605cf574578606f7c0103f6fdcbf24f796c7715330f639e46d0f`; the full
+report stays outside the repository.
 
-| Corpus | Files scanned | Reported at ≥25 | ≥40 | ≥60 (high) |
+The shell corpus holds 1102 samples after dedup: 666 PHP and 436 in other
+languages. 18 of them come from the LandGrey bypass set (8 PHP, 6 ASP, 4 JSP)
+and are measured apart. Dedup drops exact byte duplicates only; a re-encoded
+copy of the same shell stays. A file with an image or archive header is a shell
+only when it carries a tag that starts code for its language; 11 such files are
+out of the set. The clean corpus holds 38563 files from five projects.
+
+The split is by source subfolder, such as `tennc-webshell/php` or
+`blackarch-webshells/php`, not by family. One family can appear on both sides.
+The holdout has 86 PHP shells, and 60% of them come from one group. Its clean
+side has two projects, matomo and laravel. With 86 samples the confidence
+interval is wide; read these numbers as a range, not a point.
+
+### Holdout, content score
+
+| Threshold | Recall | Clean flagged | FP rate |
+| --- | --- | --- | --- |
+| ≥25 (medium) | 77/86 = 89.5% | 33/11752 | 0.28% |
+| ≥40 | 67/86 = 77.9% | 9/11752 | 0.08% |
+| ≥60 (high) | 62/86 = 72.1% | 0/11752 | at most 0.026% |
+
+At ≥60 no clean file is flagged. For zero events the interval is one-sided:
+0 out of 11752 gives a 95% upper bound of 0.026%.
+
+FP rate is the main measure. It does not depend on how many shells the corpus
+holds; precision does. Here the ratio is 86 shells to 11752 clean files, about
+1:137, so precision at ≥25 is 70.0%. A corpus with a higher share of shells
+gives higher precision at the same FP rate.
+
+### All kept samples
+
+| Bucket | Samples | ≥25 | ≥40 | ≥60 |
 | --- | --- | --- | --- | --- |
-| Public PHP web shell collections | 2035 | 906 | 787 | 615 |
-| WordPress 6.8.2 core + bundled Akismet | 2912 | 8 | 1 | 0 |
+| Independent PHP, dev + holdout | 287 | 270 (94.1%) | 250 (87.1%) | 228 (79.4%) |
+| Heuristic-only labels | 371 | 240 (64.7%) | 186 (50.1%) | 132 (35.6%) |
+| Non-PHP, all languages | 426 | 210 (49.3%) | 126 (29.6%) | 80 (18.8%) |
+| LandGrey bypass set | 18 | 4 (22.2%) | 3 (16.7%) | 0 |
+| All kept | 1102 | 724 (65.7%) | 565 (51.3%) | 440 (39.9%) |
 
-These counts come from a run with the PHP rules only. The JSP, ASPX, and CGI
-rules, the comment handling, and the sanitizer check are newer and were not
-part of that measurement.
+Heuristic-only labels are circular: the label comes from the same heuristics
+the scanner uses, so that row measures agreement, not detection. The non-PHP
+rules are weaker than the PHP rules. The bypass set has 18 samples from one
+repository, and none of them reach high.
 
-On the clean tree that is 8 files (0.3%) reaching medium and none reaching
-high, which is the point of the scoring model: WordPress core, the libraries it
-bundles, and a bundled plugin all stay under the level that would wake someone
-up. The shell corpus is a mixed collection of samples in several languages, so
-its counts are an upper bound on the shells it holds rather than a per-file
-detection rate.
+On the clean side, all 38563 files: 132 flagged at ≥25 (0.34%), 24 at ≥40
+(0.06%), and 2 at ≥60 (0.005%).
+
+### Holdout recall by family
+
+| Family | ≥25 | ≥40 | ≥60 |
+| --- | --- | --- | --- |
+| b374k | 3/3 | 2/3 | 1/3 |
+| c99 | 21/22 | 21/22 | 20/22 |
+| godzilla | 4/4 | 0/4 | 0/4 |
+| phpspy | 3/3 | 3/3 | 3/3 |
+| r57 | 11/12 | 10/12 | 10/12 |
+| upfile | 30/36 | 26/36 | 24/36 |
+| wso | 5/6 | 5/6 | 4/6 |
+| All without upfile | 47/50 = 94.0% | 41/50 = 82.0% | 38/50 = 76.0% |
+
+Godzilla is detected at ≥25 (4/4), but all four files fall between 25 and 39,
+so the family has 0/4 at ≥40. The upfile label is weak: the family name comes
+from a folder, not from a banner, so its row is reported apart from the total.
+
+Context signals cannot be measured on this corpus. The files are downloads,
+with no site around them, so neighbour and deployment-path signals are absent.
+The tables report the content score. The full score with context keeps the same
+holdout recall and flags 28 more clean holdout files at ≥25.
+
+ClamAV 1.4.7 with database 28210 ran on the same 39665 files. It flagged 330
+of 1102 shells (29.9%): 237 of the 658 main PHP shells, 93 of the 436 non-PHP
+shells, and 0 of the 18 bypass samples. It flagged 0 of the 38563 clean files.
+The counts come from `tools/benchmark.py --comparators`, not from a guess.
+
+### Before and after the label rules
+
+The corpus filter changed after the first run, so the tables above are not the
+first ones. The first run labelled 1094 files. A second run fixed how the
+walker reads an extensionless file and stopped counting image-only files as
+shells, which gave 1086. The final run accepts a short PHP tag and classifies a
+`.php` file by its content; it gives 1102 samples. 14 renamed `.php` files (12
+of them in another language) and 2 image polyglots joined the set, and 11
+images without a code tag are still left out. Holdout recall stayed at 77/86 =
+89.5%, dev recall moved from 194/201 to 193/201, and the FP rate at ≥25 stayed
+at 0.28%. The rule reads names and bytes, never a score.
+
+Git commits pin the four shell repositories and the laravel and symfony trees;
+SHA256 pins the wordpress, matomo, and phpmyadmin archives. The manifest
+records both.
 
 Reproduce with:
 
 ```bash
-shellsweep hunt /path/to/shell-samples --json --min-score 25
-shellsweep hunt /path/to/wordpress --json --min-score 25
+CORPUS=/path/to/corpus
+PYTHONPATH=src python tools/benchmark.py \
+  --shells "$CORPUS/shells/tennc-webshell" \
+  --shells "$CORPUS/shells/blackarch-webshells" \
+  --shells "$CORPUS/shells/johntroony-php-webshells" \
+  --shells "$CORPUS/shells/landgrey-bypass" \
+  --clean "$CORPUS/clean/wordpress-6.8.2" \
+  --clean "$CORPUS/clean/phpmyadmin-5.2.3" \
+  --clean "$CORPUS/clean/matomo-6.0.0" \
+  --clean "$CORPUS/clean/laravel-framework-13.46.0" \
+  --clean "$CORPUS/clean/symfony-8.2.1" \
+  --wordpress "$CORPUS/clean/wordpress-6.8.2" \
+  --seed 20261210 --dev-fraction 0.7 \
+  --manifest "$CORPUS/manifest.json" --out "$CORPUS/report.json" \
+  --comparators
 ```
+
+`--comparators` runs ClamAV on the corpus when `clamscan` and its signature
+database are present. A missing tool is reported as skipped, with the reason.
 
 The sample corpus is kept outside this repository. It contains real malware and
 must never be committed; the fixtures under `tests/fixtures/` are synthetic
 look-alikes that trigger the same rules without being executable.
 
+The method, the per-family tables, and the before/after of the label fix are in
+[docs/BENCHMARK.md](docs/BENCHMARK.md).
+
 ## Limitations
+
+What the scanner assumes and where it stops is in
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 - This is a heuristic scanner. **A clean result does not prove a site is
   clean.** A shell written to avoid these patterns can pass, and a legitimate
@@ -499,8 +600,7 @@ look-alikes that trigger the same rules without being executable.
 - `--wordpress` needs network access to `api.wordpress.org`. Without it the rest
   of the scan still runs.
 - Rules are tuned against a clean WordPress tree, which costs recall at the
-  margin: of the 2035 samples, 12 files reported at ≥25 by an earlier build
-  now score below it (one of them used to reach ≥40).
+  margin: some files reported at ≥25 by an earlier build now score below it.
 - The non-PHP flow check follows one intermediate variable within six lines.
   A value passed through a helper function, an array field, or more variable
   hops can still be missed.

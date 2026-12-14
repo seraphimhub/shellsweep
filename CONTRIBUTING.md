@@ -30,6 +30,21 @@ pytest -q \
   --cov-fail-under=90
 ```
 
+## Reporting a detection problem
+
+Two issue templates cover the reports that help most:
+
+- **False positive** - a legitimate file was scored. Use it whenever a stock
+  WordPress, Joomla, Laravel, or Symfony tree produces a finding. Paste only
+  the triggering excerpt, never the whole file.
+- **Missed detection** - a shell was not reported or scored too low. Never
+  attach live malware: give the SHA-256, the family or construct, and a link
+  to a public source. A synthetic look-alike with the same shape and no
+  working payload is the best contribution.
+
+Both templates ask for the version, the exact command, and a minimal
+reproduction. Reports that follow them get acted on first.
+
 ## Adding a detection rule
 
 Rules are data, not code: YAML (or JSON) files under `src/shellsweep/rules/`,
@@ -64,6 +79,12 @@ Two rules of thumb before opening a pull request:
    tests in that file name the real code they were taken from.
 2. **Lowering a weight or softening a pattern needs evidence** in the pull
    request description, naming the file that triggered it.
+
+If you have a labelled corpus (webshell collections plus a clean tree),
+`tools/benchmark.py` measures recall, false-positive rate, and precision on a
+seeded dev/holdout split. Run it before and after a weight change and paste
+both numbers into the pull request. Without a corpus, say so; the two tests
+above are the minimum bar.
 
 Synthetic corpora live in `tests/fixtures/suspicious` and
 `tests/fixtures/clean`; extend them when a rule needs a shape the current files

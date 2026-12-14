@@ -32,6 +32,11 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 - **A very deep tree no longer crashes the walker.** The recursive directory
   walk could raise `RecursionError` around 1000 levels; traversal now uses an
   explicit stack and keeps the same depth-first order.
+- **`exposed` no longer follows a redirect to another host.** `urllib` followed
+  the redirect before the final URL was checked, so a target could turn a
+  read-only check into a request to an internal service. Redirects are refused
+  before a request is sent; same-host redirects still work. A refused redirect is
+  reported in `errors` and never produces a finding.
 
 ## [0.3.1] - 2026-12-14
 

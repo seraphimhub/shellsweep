@@ -176,7 +176,9 @@ shellsweep exposed https://example.com
 The checker sends one request to a random path first. If the site answers that
 with a normal-looking page (a soft 404), candidate responses that match it are
 discarded. Each remaining response must pass a content validator: `.env` needs
-`KEY=value` lines, `.git/HEAD` needs a ref, a SQL dump needs DDL, and so on.
+`KEY=value` lines, `.git/HEAD` needs a ref, a SQL dump needs DDL, and so on. A
+redirect to another host is refused before a request is sent there, so a target
+cannot turn the check into a request to an internal service.
 
 ```text
 CONF          STATUS  PATH

@@ -61,6 +61,10 @@ ROUTES[FLAKY_PATH] = (200, "text/plain", ENV_BODY.encode())
 ROUTES[NEW_EXPOSURE_PATH] = (200, "text/plain", ENV_BODY.encode())
 SAME_HOST_REDIRECT = "/redirect-same.php"
 OFFSITE_REDIRECT = "/redirect-offsite.php"
+#: The body behind a cross-host redirect. Counting hits proves the client never
+#: followed it, which a check on the final URL alone cannot show.
+OFFSITE_TARGET = "/offsite-target.php"
+OFFSITE_HITS: list[str] = []
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -69,6 +73,8 @@ class Handler(BaseHTTPRequestHandler):
     offsite_base = ""
 
     def do_GET(self) -> None:  # noqa: N802 - http.server API
+        if self.path == OFFSITE_TARGET:
+            OFFSITE_HITS.append(self.path)
         if self.path == FLAKY_PATH:
             with FLAKY_LOCK:
                 FLAKY_ATTEMPTS.append(1)
@@ -85,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
             self._redirect("/.env")
             return
         if self.path == OFFSITE_REDIRECT:
-            self._redirect(f"{Handler.offsite_base}/.env")
+            self._redirect(f"{Handler.offsite_base}{OFFSITE_TARGET}")
             return
         if self.path == SLOW_PATH:
             # Outlive the client timeout without answering a byte.
@@ -142,6 +148,7 @@ def offsite_server():
     host, port = httpd.server_address[:2]
     previous = Handler.offsite_base
     Handler.offsite_base = f"http://{host}:{port}"
+    OFFSITE_HITS.clear()
     try:
         yield Handler.offsite_base
     finally:
@@ -556,6 +563,10 @@ def test_cross_host_redirect_is_not_reported(server: str, offsite_server: str, t
     report = check_paths(server, paths_file=catalogue, delay=0)
     # The redirect leaves the target host, so nothing on it can be judged.
     assert report.results == []
+    # More importantly, the redirect was refused before a request was sent to
+    # the other host. Checking the final URL after urlopen followed it would
+    # have contacted the offsite server and still passed this assertion.
+    assert OFFSITE_HITS == []
 
 
 def test_slow_response_is_recorded_as_error(server: str, tmp_path) -> None:

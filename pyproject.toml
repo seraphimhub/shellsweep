@@ -34,6 +34,9 @@ classifiers = [
 dependencies = ["PyYAML>=5.4"]
 
 [project.optional-dependencies]
+# Native-library extras stay out of the core dependency list. The CLI reports a
+# clear error when --yara-rules is used without this extra installed.
+yara = ["yara-python==4.5.4"]
 # Pinned so a tool release cannot change the CI result on its own. Every pin
 # still supports Python 3.9, the oldest interpreter the package claims.
 dev = [

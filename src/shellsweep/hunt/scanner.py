@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -45,6 +45,11 @@ from .walker import BINARY_EXTENSIONS, FileEntry, Walker, WalkStats
 LEVEL_LOW = "low"
 LEVEL_MEDIUM = "medium"
 LEVEL_HIGH = "high"
+
+#: An optional extra-scanner hook. The core never imports an optional library;
+#: the CLI passes a callback when ``--yara-rules`` is used. The argument is the
+#: file's readable content (the head window for media and archives).
+ExtraSignals = Callable[[bytes], list[heur.Signal]]
 
 SCORE_MAX = 100
 THRESHOLD_MEDIUM = 25
@@ -590,6 +595,7 @@ def scan(
     follow_symlinks: bool = False,
     sniff_binaries: bool = True,
     scan_archives: bool = True,
+    extra_signals: ExtraSignals | None = None,
     now: float | None = None,
 ) -> ScanResult:
     """Scan ``root`` and return findings at or above ``min_score``.
@@ -640,20 +646,24 @@ def scan(
                 errors.append(f"unreadable: {entry.relative}")
                 continue
             head, text = payload
+            raw = head
         else:
-            raw = _read_bytes(entry.path, walker.max_bytes)
-            if raw is None:
+            file_bytes = _read_bytes(entry.path, walker.max_bytes)
+            if file_bytes is None:
                 walker.stats.skipped_unreadable += 1
                 errors.append(f"unreadable: {entry.relative}")
                 continue
             # Errors are replaced rather than raised: a partly corrupted shell
             # is still evidence, and one bad byte must not end the scan.
-            text = raw.decode("utf-8", errors="replace")
-            head = raw[:HEAD_BYTES]
+            text = file_bytes.decode("utf-8", errors="replace")
+            head = file_bytes[:HEAD_BYTES]
+            raw = file_bytes
 
         signals = score_file(
             entry, text, head, active_rules, enable_context=enable_context, now=now
         )
+        if extra_signals is not None:
+            signals.extend(extra_signals(raw))
         if signals:
             score, reasons = combine(signals)
             if score >= min_score:
@@ -774,6 +784,7 @@ def load_baseline(path: Path | str) -> list[Finding]:
 
 
 __all__ = [
+    "ExtraSignals",
     "Finding",
     "LEVEL_HIGH",
     "LEVEL_LOW",

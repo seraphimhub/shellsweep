@@ -6,6 +6,13 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Added
 
+- **Optional YARA signals (experimental).** `hunt --yara-rules DIR` compiles
+  `*.yar` / `*.yara` files and adds their matches to the score. `weight` or
+  `severity` sets the contribution; `description`, `author`, and `reference`
+  are read from meta. A broken rule exits 2 naming the file, and a missing
+  `yara-python` prints an install hint. The library is an extra
+  (`shellsweep[yara]`), never a core dependency. Two inert example rules ship
+  in `docs/examples/yara/`.
 - **A false-positive gate in CI.** The `fp-gate` job downloads the official
   WordPress 6.8.2 tarball, checks its pinned hash, and fails when
   `tools/fp_gate.py` finds more than five files at ≥25. The limit comes from a

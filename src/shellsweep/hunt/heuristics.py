@@ -331,6 +331,9 @@ class Signal:
     excerpt: str = ""
     source_line: int = 0
     source_excerpt: str = ""
+    #: Set by an optional YARA rule's meta block; absent on built-in signals.
+    author: str = ""
+    reference: str = ""
 
     def as_dict(self) -> dict[str, object]:
         payload: dict[str, object] = {
@@ -347,6 +350,10 @@ class Signal:
         if self.source_line:
             payload["source_line"] = self.source_line
             payload["source_excerpt"] = sanitize_text(self.source_excerpt)
+        if self.author:
+            payload["author"] = sanitize_text(self.author)
+        if self.reference:
+            payload["reference"] = sanitize_text(self.reference)
         return payload
 
 

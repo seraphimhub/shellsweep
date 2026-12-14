@@ -27,6 +27,7 @@ from .hunt.scanner import (
     scan,
     write_baseline,
 )
+from .hunt.yara_scan import YaraRuleError, YaraRuleSet
 from .report import json_report, sarif, table, theme
 
 EXIT_CLEAN = 0
@@ -181,6 +182,16 @@ def _add_hunt_parser(subparsers: argparse._SubParsersAction[argparse.ArgumentPar
         "--no-context",
         action="store_true",
         help="disable location, filename, permission, and magic-byte checks",
+    )
+    hunt.add_argument(
+        "--yara-rules",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help=(
+            "add signals from YARA rules in DIR (needs the optional "
+            "shellsweep[yara] extra; experimental)"
+        ),
     )
     hunt.add_argument("--json", action="store_true", help="emit JSON instead of a table")
     hunt.add_argument("--sarif", action="store_true", help="emit SARIF 2.1.0")
@@ -369,6 +380,15 @@ def run_hunt(args: argparse.Namespace) -> int:
         print(f"{PROG}: error: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
+    extra_signals = None
+    if args.yara_rules is not None:
+        try:
+            yara_rules = YaraRuleSet.from_directory(args.yara_rules)
+        except (FileNotFoundError, YaraRuleError) as exc:
+            print(f"{PROG}: error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        extra_signals = yara_rules.signals
+
     try:
         result = scan(
             args.path,
@@ -379,6 +399,7 @@ def run_hunt(args: argparse.Namespace) -> int:
             excludes=_coerce_excludes(args.exclude),
             max_bytes=args.max_size,
             follow_symlinks=args.follow_symlinks,
+            extra_signals=extra_signals,
         )
     except (FileNotFoundError, ValueError) as exc:
         print(f"{PROG}: error: {exc}", file=sys.stderr)

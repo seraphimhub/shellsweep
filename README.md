@@ -123,6 +123,21 @@ shellsweep hunt /var/www/html --sarif > findings.sarif
 `--sarif` is SARIF 2.1.0, which GitHub code scanning and most CI dashboards can
 ingest directly.
 
+Your own YARA rules can add signals on top of the built-in ones:
+
+```bash
+pip install 'shellsweep[yara]'
+shellsweep hunt /var/www/html --yara-rules ./my-rules
+```
+
+Rules are `*.yar` / `*.yara` files in one directory. `weight` (0-100) or
+`severity` (critical/high/medium/low/info) sets the contribution, `description`
+is the reason, and `author` and `reference` appear in the JSON signal. A broken
+rule fails with exit 2 naming the file. This extra is experimental: the core
+has no YARA dependency, and `--yara-rules` without the extra prints an install
+hint instead of a traceback. Two example rules are in
+`docs/examples/yara/example_rules.yar`.
+
 Example output:
 
 ```text

@@ -2,9 +2,11 @@
 
 The check is deliberately small and polite:
 
-* it runs at most once per :data:`CACHE_TTL_SECONDS` and stores the answer in
-  the user's cache directory, so the ordinary run does not wait on a request
-  every time;
+* it stores the answer in the user's cache directory, so the ordinary run does
+  not wait on a request every time. A known update is kept for
+  :data:`CACHE_TTL_SECONDS`, an "up to date" answer is rechecked after
+  :data:`UP_TO_DATE_TTL_SECONDS`, and a failed request after
+  :data:`FAILED_TTL_SECONDS`;
 * by default it only runs on an interactive terminal, and never under CI, so
   scripts and pipelines are unaffected;
 * a failure of any kind is silent, because a scan must not fail over an update
@@ -29,6 +31,12 @@ from . import __version__
 
 PYPI_URL = "https://pypi.org/pypi/shellsweep/json"
 CACHE_TTL_SECONDS = 24 * 60 * 60
+#: A release published minutes after an "up to date" answer must not stay
+#: invisible for a whole day, so the quiet answer is short-lived.
+UP_TO_DATE_TTL_SECONDS = 60 * 60
+#: Offline and blocked requests are common on a server. Retry soon, and never
+#: remember a failure for as long as a real answer.
+FAILED_TTL_SECONDS = 15 * 60
 HTTP_TIMEOUT_SECONDS = 1.5
 ENV_DISABLE = "SHELLSWEEP_NO_UPDATE_CHECK"
 
@@ -137,8 +145,16 @@ def latest_version(
     moment = time.time() if now is None else now
     path = cache_file() if cache_path is None else cache_path
     cached = _read_cache(path)
-    if ttl > 0 and cached is not None and moment - cached[0] < ttl:
-        return cached[1]
+    if ttl > 0 and cached is not None:
+        checked_at, cached_latest = cached
+        if cached_latest is None:
+            max_age = min(ttl, FAILED_TTL_SECONDS)
+        elif is_newer(cached_latest, __version__):
+            max_age = ttl
+        else:
+            max_age = min(ttl, UP_TO_DATE_TTL_SECONDS)
+        if moment - checked_at < max_age:
+            return cached_latest
     fetcher = fetch_latest if fetch is None else fetch
     latest = fetcher()
     _write_cache(path, moment, latest)
@@ -204,7 +220,9 @@ def maybe_notify_update(
 __all__ = [
     "CACHE_TTL_SECONDS",
     "ENV_DISABLE",
+    "FAILED_TTL_SECONDS",
     "PYPI_URL",
+    "UP_TO_DATE_TTL_SECONDS",
     "cache_file",
     "fetch_latest",
     "format_notice",

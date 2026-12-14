@@ -71,8 +71,9 @@ reinstalling. A plain `pip install .` copies the code once and stays behind.
 
 ### Update notices
 
-After an interactive run, `shellsweep` checks PyPI for a newer release at most
-once a day and prints a hint on stderr:
+After an interactive run, `shellsweep` checks PyPI for a newer release and
+prints a hint on stderr. The check runs after `hunt`, after `exposed`, and for
+`--version`:
 
 ```text
 Update available: shellsweep 0.2.4 (installed 0.2.3)
@@ -84,9 +85,13 @@ skipped when stderr is not a terminal, under CI, and when
 `SHELLSWEEP_NO_UPDATE_CHECK=1` is set. The cached answer lives in
 `$XDG_CACHE_HOME/shellsweep/update.json` (or `~/.cache/shellsweep/update.json`)
 and contains only a timestamp and a version string. It sends one HTTPS `GET`
-to `pypi.org` and no other data. Both subcommands accept `--no-update-check`
-to skip the check for one run and `--check-update` to query PyPI now, ignoring
-the cache and the terminal guard.
+to `pypi.org` and no other data.
+
+A known newer release is remembered for 24 hours. An "up to date" answer is
+checked again after one hour, and a failed request after 15 minutes, so a new
+release does not stay hidden for a day. Both subcommands accept
+`--no-update-check` to skip the check for one run and `--check-update` to query
+PyPI now, ignoring the cache and the terminal guard.
 
 From a source checkout you can also run it in place, without installing:
 

@@ -2,6 +2,16 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
+## [0.4.0] - unreleased
+
+### Fixed
+
+- **The update notice was easy to miss.** `--version` now runs the same check
+  as a scan, so the command users run to see whether they are current also
+  reports a newer release. A cached "up to date" answer is rechecked after one
+  hour instead of 24, and a failed PyPI request is retried after 15 minutes
+  instead of being remembered for a day.
+
 ## [0.3.1] - 2026-12-14
 
 A measurement release. Every detection rule is unchanged: apart from the

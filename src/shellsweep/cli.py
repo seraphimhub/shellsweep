@@ -13,6 +13,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from . import __version__, update
 from .exposed import baseline as exposed_baseline
@@ -38,6 +39,35 @@ PROG = "shellsweep"
 #: is at or above the chosen one.
 LEVEL_RANK = {"low": 1, "medium": 2, "high": 3}
 CONFIDENCE_LEVEL = {"confirmed": "high", "likely": "medium", "possible": "low"}
+
+
+class _VersionAction(argparse.Action):
+    """Print the version, then give the same update notice as a scan.
+
+    ``argparse``'s built-in version action exits during parsing, before the
+    post-command check runs. Users type ``--version`` to see whether they are
+    current, so this action must report a newer release as well.
+    """
+
+    def __init__(
+        self,
+        option_strings: Sequence[str],
+        dest: str,
+        default: str | None = None,
+        help: str | None = None,
+    ) -> None:
+        super().__init__(option_strings, dest, nargs=0, default=default, help=help)
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        print(f"{PROG} {__version__}")
+        update.maybe_notify_update()
+        parser.exit()
 
 
 def _add_update_flags(parser: argparse.ArgumentParser) -> None:
@@ -83,7 +113,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         epilog="Read-only: hunt never modifies or deletes anything it scans.",
     )
-    parser.add_argument("--version", action="version", version=f"{PROG} {__version__}")
+    parser.add_argument("--version", action=_VersionAction, help="show the version and exit")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     _add_hunt_parser(subparsers)

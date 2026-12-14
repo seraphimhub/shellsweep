@@ -4,6 +4,16 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ## [0.4.0] - unreleased
 
+### Added
+
+- **Archive members are inspected without extracting them.** Zip, tar, tar.gz,
+  tar.bz2, tar.xz, and single-stream gzip/bzip2/xz files are opened in memory;
+  members holding source are scored with the normal rules and reported as
+  `archive.zip!member.php`. Nested archives are followed to a bounded depth.
+  Total bytes, member count, compression ratio, and nesting depth are capped;
+  path traversal names are skipped. Nothing is written to disk. Contents of a
+  compressed member whose decompression looks like a bomb are not read.
+
 ### Fixed
 
 - **The update notice was easy to miss.** `--version` and `--list-rules` now run

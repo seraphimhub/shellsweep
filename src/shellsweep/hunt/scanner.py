@@ -36,6 +36,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from . import archives as archives_mod
 from . import context as context_mod
 from . import heuristics as heur
 from .rules import Rule, RuleError, load_rules
@@ -523,6 +524,59 @@ def combine(signals: Iterable[heur.Signal]) -> tuple[int, list[heur.Signal]]:
     return total, ordered
 
 
+def _archive_findings(
+    entry: FileEntry,
+    ruleset: RuleSet,
+    min_score: int,
+    max_bytes: int,
+    now: float | None,
+) -> tuple[list[Finding], list[str]]:
+    """Score source members inside an archive and return findings and errors.
+
+    Members are scored with context checks off: location, mode, and mtime describe
+    the container, not its members, and counting them twice would punish a clean
+    archive for where it sits. Each finding carries an ``archive!member`` path so
+    the report points at the payload inside the container.
+    """
+    findings: list[Finding] = []
+    inspected = archives_mod.inspect_archive(entry.path, max_bytes=max_bytes)
+    errors = [f"archive {entry.relative}: {item}" for item in inspected.errors]
+    for member in inspected.members:
+        member_entry = FileEntry(
+            path=entry.path,
+            relative=f"{entry.relative}!{member.name}",
+            size=member.size,
+            mtime=entry.mtime,
+            mode=0,
+            suffix=member.suffix,
+        )
+        signals = score_file(
+            member_entry,
+            member.text,
+            member.head,
+            ruleset,
+            enable_context=False,
+            now=now,
+        )
+        if not signals:
+            continue
+        score, reasons = combine(signals)
+        if score < min_score:
+            continue
+        findings.append(
+            Finding(
+                path=member_entry.relative,
+                score=score,
+                level=level_for_score(score),
+                reasons=reasons,
+                size=member.size,
+                mtime=entry.mtime,
+                context_only=False,
+            )
+        )
+    return findings, errors
+
+
 def scan(
     root: Path | str,
     *,
@@ -535,9 +589,14 @@ def scan(
     max_bytes: int | None = None,
     follow_symlinks: bool = False,
     sniff_binaries: bool = True,
+    scan_archives: bool = True,
     now: float | None = None,
 ) -> ScanResult:
     """Scan ``root`` and return findings at or above ``min_score``.
+
+    ``scan_archives`` inspects archive members as in-memory source, reporting
+    them as ``archive!member``. It is on by default; pass False for a scan that
+    should only look at files as they appear on disk.
 
     Raises:
         FileNotFoundError: ``root`` is not a directory.
@@ -595,24 +654,33 @@ def scan(
         signals = score_file(
             entry, text, head, active_rules, enable_context=enable_context, now=now
         )
-        if not signals:
-            continue
+        if signals:
+            score, reasons = combine(signals)
+            if score >= min_score:
+                findings.append(
+                    Finding(
+                        path=entry.relative,
+                        score=score,
+                        level=level_for_score(score),
+                        reasons=reasons,
+                        size=entry.size,
+                        mtime=entry.mtime,
+                        context_only=all(
+                            reason.rule_id.startswith("context.") for reason in reasons
+                        ),
+                    )
+                )
 
-        score, reasons = combine(signals)
-        if score < min_score:
-            continue
-
-        findings.append(
-            Finding(
-                path=entry.relative,
-                score=score,
-                level=level_for_score(score),
-                reasons=reasons,
-                size=entry.size,
-                mtime=entry.mtime,
-                context_only=all(reason.rule_id.startswith("context.") for reason in reasons),
+        if scan_archives and entry.binary and entry.suffix in archives_mod.ARCHIVE_SUFFIXES:
+            nested, archive_errors = _archive_findings(
+                entry,
+                active_rules,
+                min_score,
+                walker.max_bytes,
+                now,
             )
-        )
+            findings.extend(nested)
+            errors.extend(archive_errors)
 
     findings.sort(key=lambda finding: (-finding.score, finding.path))
     return ScanResult(

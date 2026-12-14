@@ -343,6 +343,14 @@ control so a change can be reviewed and reverted.
   from `<?php` to `?>` is scored with the PHP rules and heuristics, and the line
   numbers point into the original image file
 
+**Archives**
+
+- Zip, tar, tar.gz, tar.bz2, tar.xz, and single-stream gzip/bzip2/xz files are
+  opened in memory. Source-bearing members are scored with the normal rules and
+  reported as `archive.zip!member.php`, including nested archives. Total bytes,
+  member count, compression ratio, and nesting depth are capped, path-traversal
+  names are skipped, and nothing is extracted to disk.
+
 **JSP, ASPX, and CGI**
 
 - `Runtime.getRuntime().exec()`, `ProcessBuilder`, the Java script engine, and
@@ -600,10 +608,11 @@ What the scanner assumes and where it stops is in
   framework can look suspicious for the wrong reasons.
 - No deobfuscation engine. Encoded payloads are flagged, not decoded and
   analysed.
-- Media and archive files are read at their edges only: the first and last
-  8 KiB. A payload placed in the middle of a large asset is not seen. Archive
-  members are not opened, so a shell inside a zip is found only if the archive
-  itself carries a signature.
+- Media files are read at their edges only: the first and last 8 KiB. A payload
+  placed in the middle of a large asset is not seen. Archives are opened in
+  memory, but a member that exceeds the byte, count, ratio, or depth limits is
+  skipped, and a member without a source extension is only read when its first
+  bytes look like code.
 - `exposed` checks the bundled catalogue plus whatever `--path` and
   `--wordlist` add. It does not crawl links or guess names, so a path nobody
   listed is not checked, and a custom 404 page that returns a valid-looking

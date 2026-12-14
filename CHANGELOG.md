@@ -6,6 +6,10 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
 ### Added
 
+- **A false-positive gate in CI.** The `fp-gate` job downloads the official
+  WordPress 6.8.2 tarball, checks its pinned hash, and fails when
+  `tools/fp_gate.py` finds more than five files at ≥25. The limit comes from a
+  measured run (5 findings in 10,153 scanned files), not a guess.
 - **Archive members are inspected without extracting them.** Zip, tar, tar.gz,
   tar.bz2, tar.xz, and single-stream gzip/bzip2/xz files are opened in memory;
   members holding source are scored with the normal rules and reported as

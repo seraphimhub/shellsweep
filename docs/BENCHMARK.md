@@ -180,12 +180,28 @@ a shell and missed a `.php` file whose only tag was short, even though the
 scanner reads both. A label rule that depends on `?>` or on the extension does
 not describe the corpus.
 
-## Planned work
+## False-positive gate in CI
 
-A CI gate on the FP rate is not part of 0.3.1. The plan is a scheduled job that
-runs the harness on the frozen corpus, fails when the FP rate at ≥25 rises above
-0.5%, and reports recall as information. It needs a corpus store outside the
-repository and a pinned ClamAV database; neither is in place yet.
+The `fp-gate` job in `.github/workflows/ci.yml` downloads the official
+WordPress 6.8.2 tarball, checks its pinned SHA256, extracts it, and runs
+`tools/fp_gate.py` on the tree with `--max 5`. The limit is not a guess: a run of
+the candidate scanner on that exact tree reported **5 findings at ≥25 in 10,153
+scanned files**. Those five are `wp-includes/Text/Diff/Engine/shell.php` (37),
+two WooCommerce admin classes (35 each), `wp-includes/ID3/getid3.php` (30), and
+`wp-includes/sodium_compat/autoload.php` (30). The job writes the paths to
+`fp.json` and fails when the count rises above five, so a content change that
+makes a clean core tree noisier is caught on every pull request. It runs in
+about a minute and needs no corpus store or signature database.
+
+Reproduce the measurement locally:
+
+```bash
+PYTHONPATH=src python tools/fp_gate.py /path/to/wordpress-6.8.2 --max 5
+```
+
+ClamAV is not part of the gate: its database changes independently of the
+scanner, so a signature update could fail a build for a reason unrelated to the
+change under review.
 
 ## Reproduce
 

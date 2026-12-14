@@ -14,7 +14,9 @@ rules:
     patterns:
       - '\b(c99shell|c99_shell|r57shell|r57shell|c100shell|cgit|b374k|weevely|wso\s*\d|wsoshell|indoxploit|alfa\s*shell|priv8|mini\s*shell|zacos|defacer|phantasma|kingdefacer)\b'
       - 'Zone-H|zone-h\.org'
-      - '\b(Symlink|Mass\s*Defacement|Safe\s*Mode\s*Bypass|Bypass\s*Open\s*Basedir)\b'
+      # Plain ``Symlink`` was the PHP function name and a word in ordinary
+      # comments; it carried no evidence about a panel.
+      - '\b(Mass\s*Defacement|Safe\s*Mode\s*Bypass|Bypass\s*Open\s*Basedir)\b'
       - 'MySQL Web Interface|backconnect|bind ?shell|reverse shell'
     tags: [webshell, signature]
 
@@ -179,7 +181,9 @@ rules:
     weight: 20
     file_types: [php, php3, php4, php5, php7, php8, phtml, phar, pht, inc, module]
     patterns:
-      - '\$[A-Za-z_]\w*\s*=\s*["''](system|exec|shell_exec|passthru|popen|eval|assert)["'']'
+      # ``$id = 'eval' === $command`` compares a name, it does not build a
+      # dispatcher. A comparison operator after the string disqualifies it.
+      - '\$[A-Za-z_]\w*\s*=\s*["''](system|exec|shell_exec|passthru|popen|eval|assert)["''](?!\s*(?:===|!==|==|!=|<=|>=))'
       - 'call_user_func\s*\(\s*["''](system|exec|shell_exec|passthru|popen|assert)["'']'
       - 'array_map\s*\(\s*["'']?(system|exec|shell_exec|assert|eval)'
       - 'create_function\s*\(\s*["'']'

@@ -116,12 +116,15 @@ _RE_OBFUSCATION_CALL = re.compile(
     re.IGNORECASE,
 )
 #: ``getenv('EDITOR')`` and ``getenv('HOME')`` read the server's environment,
-#: which the visitor does not control. Only a bare ``getenv()`` (every variable)
-#: and a header lookup such as ``getenv('HTTP_X_CMD')`` carry request data, so
-#: only those are treated as a source. Matching every call made a site's own
-#: configuration reads look like attacker input.
+#: which the visitor does not control. A header lookup such as
+#: ``getenv('HTTP_X_CMD')`` carries request data, so only that form is a source.
+#: A bare ``getenv()`` reads the process configuration and is not request input;
+#: matching every call made a site's own configuration reads look like input.
 _RE_INPUT = re.compile(
-    "|".join(re.escape(src) for src in USER_INPUT_SOURCES) + r"|getenv\s*\(\s*(?:\)|['\"]HTTP_)",
+    # ``getenv()`` with no name returns the whole environment, including the
+    # variables the process was started with. Only the HTTP_ names are request
+    # data; a bare call is how CLI tools read their own configuration.
+    "|".join(re.escape(src) for src in USER_INPUT_SOURCES) + r"|getenv\s*\(\s*['\"]HTTP_",
     re.IGNORECASE,
 )
 
@@ -208,7 +211,14 @@ _RE_PHP_OPEN = re.compile(r"<\?(?:php|=|\s)", re.IGNORECASE)
 # Concatenation of many encoded fragments, a common way to dodge signatures.
 _RE_CONCAT_BLOB = re.compile(r"(?:['\"][A-Za-z0-9+/=]{8,}['\"]\s*\.\s*){4,}")
 
-_RE_EVAL_LIKE = re.compile(r"\b(?:eval|assert|create_function)\s*\(\s*['\"]", re.IGNORECASE)
+# Keep this twin of the YAML php.eval rule in step with it: a quoted first
+# argument is a fixed string a test or a fixture evaluates on purpose, not a
+# runtime payload. Without the lookahead the heuristic reintroduced the very
+# false positive the rule had just excluded.
+_RE_EVAL_LIKE = re.compile(
+    r"(?<!->)(?<!::)(?<!function )\b(?:eval|assert|create_function)\s*\(\s*(?![\"''<])(?!\))",
+    re.IGNORECASE,
+)
 _RE_GOBAL_REQ = re.compile(r"\b(?:include|require)(?:_once)?\s*\(?\s*\$", re.IGNORECASE)
 
 #: A PHP open tag that begins a line. No media or archive format has a comment

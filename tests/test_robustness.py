@@ -119,6 +119,55 @@ def test_hunt_cli_never_writes_to_the_target(tmp_path: Path, capsys) -> None:
     assert before == after, "the hunt command modified the tree it scanned"
 
 
+def test_a_very_deep_tree_is_scanned_without_recursion_error(
+    tmp_path: Path, ruleset: RuleSet
+) -> None:
+    """A recursive walker dies around 1000 levels; an iterative one does not."""
+    deep = tmp_path
+    for _ in range(1100):
+        deep = deep / "d"
+        deep.mkdir()
+    (deep / "shell.php").write_text("<?php system($_GET['c']);\n", encoding="utf-8")
+
+    result = scan(tmp_path, ruleset=ruleset, min_score=1)
+    assert any(finding.path.endswith("shell.php") for finding in result.findings)
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX FIFO only")
+def test_a_fifo_is_skipped_and_does_not_hang(tmp_path: Path, ruleset: RuleSet) -> None:
+    fifo = tmp_path / "pipe.php"
+    os.mkfifo(fifo)
+    (tmp_path / "index.php").write_text("<?php echo 1;\n", encoding="utf-8")
+
+    started = time.monotonic()
+    result = scan(tmp_path, ruleset=ruleset, min_score=1)
+    assert time.monotonic() - started < 5.0
+    assert all(finding.path != "pipe.php" for finding in result.findings)
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs a non-root user")
+def test_an_unreadable_file_is_counted_and_the_scan_continues(
+    tmp_path: Path, ruleset: RuleSet
+) -> None:
+    locked = tmp_path / "locked.php"
+    locked.write_text("<?php echo 1;\n", encoding="utf-8")
+    locked.chmod(0)
+    (tmp_path / "shell.php").write_text("<?php system($_GET['c']);\n", encoding="utf-8")
+    try:
+        result = scan(tmp_path, ruleset=ruleset, min_score=1)
+    finally:
+        locked.chmod(0o644)
+    assert result.stats.skipped_unreadable == 1
+    assert any(finding.path == "shell.php" for finding in result.findings)
+
+
+def test_a_file_that_vanishes_between_walk_and_read_is_skipped(tmp_path: Path) -> None:
+    from shellsweep.hunt.scanner import _read_bytes
+
+    missing = tmp_path / "gone.php"
+    assert _read_bytes(missing, 1024) is None
+
+
 def test_neutralize_makes_ansi_and_control_characters_visible() -> None:
     hostile = "\x1b[2K\x1b[31mred\x1b[0m\x07bell\x00nul\x9bdesconly"
     assert neutralize(hostile) == ("\\x1b[2K\\x1b[31mred\\x1b[0m\\x07bell\\x00nul\\x9bdesconly")

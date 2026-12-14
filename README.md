@@ -309,6 +309,10 @@ control so a change can be reviewed and reverted.
   cast means the value cannot carry a command, and is not reported
 - Commented-out code and comments are ignored, so a docblock that quotes a
   dangerous call does not score
+- A method named like a PHP function (`$redis->eval()`, `$host->exec()`) or a
+  function declaration is not an execution call, and a quoted literal passed to
+  `eval()` or `assert()` is not a runtime payload. A bare `getenv()` reads the
+  process environment; only `getenv('HTTP_*')` carries request data
 
 **Obfuscation**
 
@@ -344,7 +348,8 @@ control so a change can be reviewed and reverted.
 - Classic ASP `CreateObject("WScript.Shell")`, `Process.Start`, and the
   China Chopper one-liner (`eval(Request...)`)
 - CGI and Perl scripts that hand a request parameter to `system`, `exec`, or a
-  piped `open`, and command substitution fed by `QUERY_STRING` or `%ENV`
+  piped `open`, and command substitution fed by `QUERY_STRING` or `%ENV`. A
+  `#!/usr/bin/env` shebang is not request data
 - Known JSP/ASPX panel markers (jspspy, aspxspy, Behinder, Godzilla, AntSword)
 - JSP or ASP code renamed to `.txt`, `.html`, or `.js`
 - A JSP or ASPX file inside `uploads/` and similar directories counts as
@@ -614,6 +619,7 @@ What the scanner assumes and where it stops is in
 - Symlinks are skipped by default. `--follow-symlinks` follows both file and
   directory links, and a directory already visited by its real path is skipped,
   so a link back to a parent cannot make the walk loop or scan a tree twice.
+  Traversal is iterative, so a deeply nested tree cannot raise `RecursionError`.
 - Files over 2 MiB are skipped unless `--max-size` raises the limit.
 - A file with no known extension is judged by its first 512 bytes. A shell that
   puts its open tag past that window is skipped. An explicit `--ext` list turns

@@ -145,8 +145,10 @@ rules:
     flags: i
     file_types: [cgi, pl, sh]
     patterns:
-      - '\b(?:system|exec|qx)\s*\(?\s*[^)\n]{0,60}\b(?:param|QUERY_STRING|ENV)\b'
-      - '\b(?:param|QUERY_STRING|ENV)\b[^\n]{0,80}\b(?:system|exec|qx|eval|sh|bash)\b'
+      - '\b(?:system|exec|qx)\s*\(?\s*[^)\n]{0,60}(?:\bparam\b|QUERY_STRING|\$ENV|%ENV)'
+      # ``ENV`` on its own matched the ``#!/usr/bin/env bash`` shebang, which
+      # made every bash script a finding. Require the Perl/CGI variable form.
+      - '(?:\bparam\b|QUERY_STRING|\$ENV|%ENV)[^\n]{0,80}\b(?:system|exec|qx|eval)\b'
     tags: [cgi, rce, taint]
 
   - id: cgi.piped_open

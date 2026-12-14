@@ -11,6 +11,27 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
   also report a newer release. A cached "up to date" answer is rechecked after
   one hour instead of 24, and a failed PyPI request is retried after 15 minutes
   instead of being remembered for a day.
+- **Twenty-six clean findings at ≥25 came from extensionless files.** Scanning
+  files without a known suffix added 192 files to the clean corpus and 26
+  findings to the 0.3.1 run (106 to 132). Three were `#!/usr/bin/env` scripts
+  whose shebang matched the generic `ENV` alternative in the CGI rule; the
+  other 23 were Symfony `.phpt` fixtures that evaluate a fixed string. The CGI
+  rule now requires `$ENV`/`%ENV` or `param()`, and `eval()` on a quoted literal
+  no longer scores in either the YAML rule or its heuristic twin. The same
+  extensionless set now contributes no finding at ≥25.
+- **A method with the same name as a PHP function was reported as execution.**
+  `$redis->eval()`, `$host->exec()`, `public function exec()`, and an empty
+  `eval()` in an error string no longer match the command-execution rules.
+- **A bare `getenv()` was treated as request input.** Only a header lookup such
+  as `getenv('HTTP_X_CMD')` is attacker-controlled; a CLI wrapper reading its
+  own environment is no longer a taint source.
+- **A comparison was read as a function-name assignment.** `$id = 'eval' ===
+  $command` no longer matches the indirect-call rule.
+- **Plain `Symlink` was a panel marker.** It is a PHP function and an ordinary
+  word in comments; the marker rule keeps the defacement phrases only.
+- **A very deep tree no longer crashes the walker.** The recursive directory
+  walk could raise `RecursionError` around 1000 levels; traversal now uses an
+  explicit stack and keeps the same depth-first order.
 
 ## [0.3.1] - 2026-12-14
 

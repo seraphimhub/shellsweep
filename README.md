@@ -72,8 +72,8 @@ reinstalling. A plain `pip install .` copies the code once and stays behind.
 ### Update notices
 
 After an interactive run, `shellsweep` checks PyPI for a newer release and
-prints a hint on stderr. The check runs after `hunt`, after `exposed`, and for
-`--version`:
+prints a hint on stderr. The check runs after `hunt`, after `exposed`, for
+`--list-rules`, and for `--version`:
 
 ```text
 Update available: shellsweep 0.2.4 (installed 0.2.3)

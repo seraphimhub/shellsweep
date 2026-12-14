@@ -574,9 +574,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         parser.print_help(sys.stderr)
         return EXIT_ERROR
-    # A usage error is not the moment to talk about updates, and --list-rules
-    # is a local inspection that should stay offline.
-    if code != EXIT_ERROR and not getattr(args, "list_rules", False):
+    # A usage error is not the moment to talk about updates. Every other mode,
+    # including --list-rules and --version, reports a newer release.
+    if code != EXIT_ERROR:
         update.maybe_notify_update(
             force=args.check_update,
             enabled=not args.no_update_check,

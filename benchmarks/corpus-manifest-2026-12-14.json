@@ -1,6 +1,6 @@
 {
   "dev_fraction": 0.7,
-  "generated": "2026-12-14T06:48:39+0700",
+  "generated": "2026-12-14T09:23:48+0700",
   "rejected_labels": [
     {
       "language": "jsp",
@@ -20,7 +20,7 @@
       "language": "php",
       "magic": "jpeg",
       "reason": "jpeg header without a complete php code block",
-      "relative": "php/PHPshell/NIX REMOTE WEB-SHELL v.0.5 alpha Lite Public Version/NIX REMOTE WEB-SHELL2.jpg",
+      "relative": "php/PHPshell/PHP Shell/PHP Shell3.jpg",
       "repo": "tennc-webshell"
     },
     {
@@ -28,6 +28,27 @@
       "magic": "jpeg",
       "reason": "jpeg header without a complete php code block",
       "relative": "php/PHPshell/PHPRemoteView/PHPRemoteView.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "php",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete php code block",
+      "relative": "php/PHPshell/c99/c99.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "php",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete php code block",
+      "relative": "php/PHPshell/c99_PSych0/c99_PSych0.jpg",
+      "repo": "tennc-webshell"
+    },
+    {
+      "language": "php",
+      "magic": "jpeg",
+      "reason": "jpeg header without a complete php code block",
+      "relative": "php/PHPshell/c99_w4cking/c99_w4cking.jpg",
       "repo": "tennc-webshell"
     },
     {
@@ -48,7 +69,7 @@
       "language": "php",
       "magic": "jpeg",
       "reason": "jpeg header without a complete php code block",
-      "relative": "php/PHPshell/\u3010r57\u3011/r57.jpg",
+      "relative": "php/img/20140901-05.jpg",
       "repo": "tennc-webshell"
     },
     {
@@ -414,6 +435,28 @@
     },
     {
       "evasion": false,
+      "family": "heuristic:exec",
+      "label_source": "collection",
+      "language": "jsp",
+      "relative": "php/JspWebshell 1.2.php",
+      "repo": "blackarch-webshells",
+      "sha256": "2a3543146a8e544c425b5ffcb70dc00e0475e0c4de5bf8aae379ee04cf4d322a",
+      "size": 26862,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
+      "family": "heuristic:exec",
+      "label_source": "collection",
+      "language": "jsp",
+      "relative": "php/JspWebshell_1.2.php",
+      "repo": "blackarch-webshells",
+      "sha256": "3349d03213ea55ea40496fec36de3e49a0c79c39d8582516ec38e53624215e70",
+      "size": 26072,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
       "family": "heuristic:base64_decode,eval,fputs,fsockopen,passthru",
       "label_source": "collection",
       "language": "php",
@@ -532,6 +575,17 @@
       "sha256": "51c3681b794a5b72f89a060fb21af32d11f1722b066b5063b962ebe99a3643cc",
       "size": 69522,
       "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "asp",
+      "relative": "php/NTDaddy v1.9.php",
+      "repo": "blackarch-webshells",
+      "sha256": "966fc153bf7b13187d9a98d33fa1aef2330789c3a8e8353229e630b3f3a8aec0",
+      "size": 39868,
+      "split": "n/a"
     },
     {
       "evasion": false,
@@ -733,6 +787,28 @@
     },
     {
       "evasion": false,
+      "family": "aspxspy",
+      "label_source": "banner",
+      "language": "aspx",
+      "relative": "php/aspx.php",
+      "repo": "blackarch-webshells",
+      "sha256": "d751596d86cd490a9dc76036210ede2f5dd14454461c8e509e1bbe439184279e",
+      "size": 72984,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "asp",
+      "relative": "php/aspydrv.php",
+      "repo": "blackarch-webshells",
+      "sha256": "58940c0ea029b6b277fd16820be53a78c971c5d30fbe8bec2147399c6d89adb7",
+      "size": 34413,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
       "family": "b374k",
       "label_source": "path",
       "language": "php",
@@ -807,6 +883,39 @@
       "sha256": "bf83456b0b6f02b4bc25f1848c7f825cd7505f2c740f01c1a254df33bfebfa06",
       "size": 226800,
       "split": "holdout"
+    },
+    {
+      "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "perl",
+      "relative": "php/cgi.php",
+      "repo": "blackarch-webshells",
+      "sha256": "2e68a4a64364aa5d4280052d5d85c1db74807d6a1dcf394ddf77abb07fd4ff21",
+      "size": 23755,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "perl",
+      "relative": "php/cgitelnet.php",
+      "repo": "blackarch-webshells",
+      "sha256": "a670762262538e9962eecbe6531d0ede1c49c4651f147322fb12038024218ce6",
+      "size": 23851,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
+      "family": "r57",
+      "label_source": "banner",
+      "language": "asp",
+      "relative": "php/cmd.php",
+      "repo": "blackarch-webshells",
+      "sha256": "d989f2850ca847f9d360b7ec0426648c45202d54418ffa6e5a32b184bdf42263",
+      "size": 57335,
+      "split": "n/a"
     },
     {
       "evasion": false,
@@ -942,6 +1051,17 @@
     },
     {
       "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "perl",
+      "relative": "php/go-shell.php",
+      "repo": "blackarch-webshells",
+      "sha256": "361138a6a151a347dbfd9cb0fda400e8ae3f4c6873f84f5629d7f246e61b1f55",
+      "size": 2137,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
       "family": "heuristic:base64_decode,eval",
       "label_source": "collection",
       "language": "php",
@@ -953,6 +1073,17 @@
     },
     {
       "evasion": false,
+      "family": "heuristic:base64_decode,eval,gzuncompress",
+      "label_source": "collection",
+      "language": "php",
+      "relative": "php/hiddens shell v1.php",
+      "repo": "blackarch-webshells",
+      "sha256": "de7ac86f4006586adbe5d3e0f9d790b0eae5859aefcf5bf17addd60b88bf4f43",
+      "size": 7236,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
       "family": "heuristic:base64_decode,exec,fwrite",
       "label_source": "collection",
       "language": "php",
@@ -960,6 +1091,17 @@
       "repo": "blackarch-webshells",
       "sha256": "7590924a32eb1119294a2c31e9bb59461f50e57ec134c73ad85f232b14a64b4d",
       "size": 53741,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "jsp",
+      "relative": "php/kacak.php",
+      "repo": "blackarch-webshells",
+      "sha256": "45296d5caac00a883598d24c759c0e15b7efb57cf4d8d581bdde37ea17fdfe92",
+      "size": 35027,
       "split": "n/a"
     },
     {
@@ -1360,6 +1502,17 @@
     },
     {
       "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "asp",
+      "relative": "php/toolaspshell.php",
+      "repo": "blackarch-webshells",
+      "sha256": "91bb468add2687a86069b70f8fd419f5cb290b63c9d99da967243468f0a3dceb",
+      "size": 45579,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
       "family": "heuristic:curl_exec,eval,exec,extract,fwrite,include,passthru,popen,shell_exec,system",
       "label_source": "collection",
       "language": "php",
@@ -1411,6 +1564,17 @@
       "repo": "blackarch-webshells",
       "sha256": "36b91575a08cf40d4782e5aebcec2894144f1e236a102edda2416bc75cbac8dd",
       "size": 15526,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "jsp",
+      "relative": "php/zehir4.php",
+      "repo": "blackarch-webshells",
+      "sha256": "7d72ed0ef1b497619f12bc962512061d131c96cf9bcedd4a9a4345490e0a088c",
+      "size": 44703,
       "split": "n/a"
     },
     {
@@ -7245,6 +7409,17 @@
     },
     {
       "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "php",
+      "relative": "php/PHPshell/NIX REMOTE WEB-SHELL v.0.5 alpha Lite Public Version/NIX REMOTE WEB-SHELL2.jpg",
+      "repo": "tennc-webshell",
+      "sha256": "62a84233a750276d8b040f8bb9aeb57f25593d3824aceaea5fbd4fab10381f5b",
+      "size": 151395,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
       "family": "heuristic:exec,extract,fputs,fsockopen,fwrite,include,mail,system",
       "label_source": "collection",
       "language": "php",
@@ -7483,6 +7658,17 @@
       "repo": "tennc-webshell",
       "sha256": "5d07fdfee2dc6d81da26f05028f79badd10dec066909932129d398627b2f4e94",
       "size": 98533,
+      "split": "dev"
+    },
+    {
+      "evasion": false,
+      "family": "r57",
+      "label_source": "path",
+      "language": "php",
+      "relative": "php/PHPshell/\u3010r57\u3011/r57.jpg",
+      "repo": "tennc-webshell",
+      "sha256": "a9d5c4f16944d4ab8a49fec8828a9938650e321258efbeb1200dd6b4c5ff4a8c",
+      "size": 93693,
       "split": "dev"
     },
     {
@@ -8248,12 +8434,12 @@
       "evasion": false,
       "family": "upfile",
       "label_source": "banner",
-      "language": "php",
+      "language": "jsp",
       "relative": "php/ghost_source.php",
       "repo": "tennc-webshell",
       "sha256": "a423ef2bec4f1c75d49c6eeb2b6aa38128dae2afcf6e0e7ebfe196833ea43a78",
       "size": 139947,
-      "split": "dev"
+      "split": "n/a"
     },
     {
       "evasion": false,
@@ -9837,6 +10023,17 @@
       "repo": "tennc-webshell",
       "sha256": "9f75168b1b97491a5319923cf1d1ce12083397080f0cf1dbf9398d741b4a7d12",
       "size": 94,
+      "split": "n/a"
+    },
+    {
+      "evasion": false,
+      "family": "unlabelled",
+      "label_source": "collection",
+      "language": "php",
+      "relative": "php/\u8fc7\u5404\u5927\u6740\u8f6f\u7684pHp\u4e00\u53e5\u8bdd.php",
+      "repo": "tennc-webshell",
+      "sha256": "e66f917ba63a3940d098fd5c2c85260eaa5783ab03a824a2bbae22e6d7c163e0",
+      "size": 489,
       "split": "n/a"
     },
     {

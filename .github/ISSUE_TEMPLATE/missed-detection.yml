@@ -16,7 +16,7 @@ body:
     attributes:
       label: shellsweep version
       description: Output of `shellsweep --version`.
-      placeholder: "0.3.0"
+      placeholder: "0.3.1"
     validations:
       required: true
   - type: input

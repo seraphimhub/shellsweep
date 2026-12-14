@@ -2,6 +2,32 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
+## [0.3.1] - 2026-12-14
+
+A measurement release. Every detection rule is unchanged: apart from the
+version string, `src/` is identical to 0.3.0. This release ships the method,
+the corpus manifest, and the documents that the README numbers refer to.
+
+### Added
+
+- **A benchmark method.** `docs/BENCHMARK.md` records the pinned corpus, the
+  label rules, the split, the tables, and the command and seed needed to
+  reproduce the run. `benchmarks/corpus-manifest-2026-12-14.json` names every
+  sample by hash, label, and split, and holds no file bytes.
+- **A threat model.** `docs/THREAT_MODEL.md` states the assets, the assumed
+  adversary, the trust boundary, the failure modes, and the non-goals.
+- **A ClamAV comparison mode.** `tools/benchmark.py --comparators` runs
+  `clamscan` on the corpus when its signature database is present and reports
+  the counts. A missing tool is marked skipped, with the reason.
+- **Issue templates** for a false positive and a missed detection.
+
+### Changed
+
+- The benchmark harness classifies a `.php` file by its content, accepts a
+  short PHP open tag, and reads an extensionless file the way the walker does.
+  The README and `docs/BENCHMARK.md` record the run before and after the label
+  rules changed.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added

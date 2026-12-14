@@ -69,6 +69,29 @@ def test_cli_rejects_a_missing_rules_directory(tmp_path: Path, capsys) -> None:
     assert "YARA rules directory not found" in capsys.readouterr().err
 
 
+def test_match_timeout_skips_one_rule_file_without_crashing() -> None:
+    from types import SimpleNamespace
+
+    import yara
+
+    seen: dict[str, object] = {}
+
+    class FakeRules:
+        def match(self, *, data: bytes, timeout: int):
+            seen["timeout"] = timeout
+            raise yara.TimeoutError("too slow")
+
+    rules = YaraRuleSet(
+        groups=[
+            SimpleNamespace(prefix="fake", rules=FakeRules(), meta={})  # type: ignore[list-item]
+        ]
+    )
+    # The rule file times out, so this file gets no YARA signal instead of
+    # hanging the scan; the call itself returns normally.
+    assert rules.signals(b"FilesMan") == []
+    assert seen["timeout"] == 10
+
+
 def test_cli_needs_no_yara_rules_by_default(tmp_path: Path, capsys) -> None:
     (tmp_path / "index.php").write_text("<?php echo 1;\n", encoding="utf-8")
     assert main(["hunt", str(tmp_path)]) == EXIT_CLEAN

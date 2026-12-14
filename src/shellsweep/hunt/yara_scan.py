@@ -42,6 +42,10 @@ SEVERITY_WEIGHTS = {
     "info": 5,
 }
 DEFAULT_WEIGHT = 20
+#: Seconds one rule file may spend matching one scanned file. A pathological
+#: user-supplied rule must not hang a scan; on timeout that file's YARA
+#: signals for that rule file are skipped, built-in signals still count.
+MATCH_TIMEOUT_SECONDS = 10
 
 
 class YaraRuleError(ValueError):
@@ -91,11 +95,20 @@ class YaraRuleSet:
         return cls(groups=groups)
 
     def signals(self, data: bytes) -> list[Signal]:
-        """Return one signal per matching rule in ``data``."""
+        """Return one signal per matching rule in ``data``.
+
+        Each rule file gets at most :data:`MATCH_TIMEOUT_SECONDS` per file. A
+        timeout skips that rule file for this file only; it never aborts the
+        scan and never changes a built-in score.
+        """
         signals: list[Signal] = []
         text = data[: 16 * 1024].decode("utf-8", errors="replace")
         for group in self.groups:
-            for match in group.rules.match(data=data):
+            try:
+                matches = group.rules.match(data=data, timeout=MATCH_TIMEOUT_SECONDS)
+            except yara.TimeoutError:
+                continue
+            for match in matches:
                 meta = group.meta.get(match.rule, {})
                 first = next(
                     (instance.offset for string in match.strings for instance in string.instances),

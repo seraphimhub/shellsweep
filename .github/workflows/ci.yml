@@ -153,7 +153,7 @@ jobs:
       # The limit comes from a real run of this exact tree, recorded in
       # docs/BENCHMARK.md. Raise it only with a measured reason and a docs change.
       - name: Fail if clean findings rise above the pinned limit
-        run: python tools/fp_gate.py "$RUNNER_TEMP/wp/wordpress" --max 5 --json-out "$RUNNER_TEMP/fp.json"
+        run: python tools/fp_gate.py "$RUNNER_TEMP/wp/wordpress" --max 3 --json-out "$RUNNER_TEMP/fp.json"
 
   audit:
     name: audit (pip-audit)

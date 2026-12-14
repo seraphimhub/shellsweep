@@ -4,11 +4,14 @@ This page records how the numbers in the README are produced, so a later run
 can be compared with this one. The corpus itself stays outside the repository:
 the samples are live malware and the legitimate trees belong to other projects.
 
-Run of 2026-12-14, seed `20261210`, dev fraction 0.7. The run was made from the
-0.3.1 tree before its version string was raised, so the report and manifest
-record 0.3.0; no detection rule differs between the two. Manifest:
+Results below are the 0.4.0 run of 2026-12-14, seed `20261210`, dev fraction
+0.7, without `--comparators`. The 0.3.1 run on the same corpus and seed is the
+baseline in the before/after table. Corpus manifest (from the 0.3.1 run; the
+corpus, labels, and split are unchanged):
 `benchmarks/corpus-manifest-2026-12-14.json`, SHA256
 `909cce6a0795605cf574578606f7c0103f6fdcbf24f796c7715330f639e46d0f`.
+`tools/check_numbers.py` verifies the published figures against the two JSON
+reports and the gate measurement.
 
 ## Sources
 
@@ -92,42 +95,59 @@ narrow base, and the confidence interval is wide.
 
 ## Results
 
+These tables are the 0.4.0 run (2026-12-14, seed `20261210`). The run at the
+top of this page recorded 0.3.0/0.3.1; where the two differ, the before/after
+table at the end of this section is the comparison.
+
 Holdout, content score:
 
 | Threshold | Recall | Clean flagged | FP rate |
 | --- | --- | --- | --- |
-| ≥25 | 77/86 = 89.5% | 33/11752 | 0.28% |
-| ≥40 | 67/86 = 77.9% | 9/11752 | 0.08% |
-| ≥60 | 62/86 = 72.1% | 0/11752 | at most 0.026% |
+| ≥25 | 77/86 = 89.5% | 9/11752 | 0.08% |
+| ≥40 | 67/86 = 77.9% | 0/11752 | 0.00% |
+| ≥60 | 61/86 = 70.9% | 0/11752 | 0.00% |
+
+Dev, content score: 190/201 = 94.5% at ≥25 with 21/26811 flagged (0.08%);
+181/201 = 90.0% at ≥40 with 0/26811 flagged; 162/201 = 80.6% at ≥60 with
+0/26811 flagged.
 
 All kept samples:
 
 | Bucket | Samples | ≥25 | ≥40 | ≥60 |
 | --- | --- | --- | --- | --- |
-| Independent PHP | 287 | 270 (94.1%) | 250 (87.1%) | 228 (79.4%) |
-| Heuristic-only labels | 371 | 240 (64.7%) | 186 (50.1%) | 132 (35.6%) |
-| Non-PHP | 426 | 210 (49.3%) | 126 (29.6%) | 80 (18.8%) |
+| Independent PHP | 287 | 267 (93.0%) | 248 (86.4%) | 223 (77.7%) |
+| Heuristic-only labels | 371 | 234 (63.1%) | 178 (48.0%) | 127 (34.2%) |
+| Non-PHP | 426 | 210 (49.3%) | 126 (29.6%) | 90 (21.1%) |
 | LandGrey bypass set | 18 | 4 (22.2%) | 3 (16.7%) | 0 |
-| All kept | 1102 | 724 (65.7%) | 565 (51.3%) | 440 (39.9%) |
+| All kept | 1102 | 715 (64.9%) | 555 (50.4%) | 440 (39.9%) |
 
-Holdout recall by family:
+Holdout misses at ≥25, by family: upfile 6, r57 1, c99 1, wso 1 (9 total).
+All other holdout families are fully recalled at ≥25 (b374k 3/3, godzilla
+4/4, phpspy 3/3). Per-family figures at ≥40/≥60 are not in the harness report
+and are not claimed here.
 
-| Family | ≥25 | ≥40 | ≥60 |
+Clean side, all 38563 files: 30 flagged at ≥25 (0.08%), 0 at ≥40, and 0 at
+≥60.
+
+Before/after, content score, same corpus and seed:
+
+| Split | Measure | 0.3.1 | 0.4.0 |
 | --- | --- | --- | --- |
-| b374k | 3/3 | 2/3 | 1/3 |
-| c99 | 21/22 | 21/22 | 20/22 |
-| godzilla | 4/4 | 0/4 | 0/4 |
-| phpspy | 3/3 | 3/3 | 3/3 |
-| r57 | 11/12 | 10/12 | 10/12 |
-| upfile | 30/36 | 26/36 | 24/36 |
-| wso | 5/6 | 5/6 | 4/6 |
-| All without upfile | 47/50 = 94.0% | 41/50 = 82.0% | 38/50 = 76.0% |
+| dev | recall ≥25 | 193/201 = 96.0% | 190/201 = 94.5% |
+| dev | clean flagged ≥25 | 99/26811 | 21/26811 |
+| dev | clean flagged ≥40 | 15/26811 | 0/26811 |
+| dev | clean flagged ≥60 | 2/26811 | 0/26811 |
+| holdout | recall ≥25 | 77/86 = 89.5% | 77/86 = 89.5% |
+| holdout | clean flagged ≥25 | 33/11752 | 9/11752 |
+| holdout | clean flagged ≥40 | 9/11752 | 0/11752 |
+| holdout | clean flagged ≥60 | 0/11752 | 0/11752 |
 
-Godzilla reaches ≥25 with all four files, but all four land between 25 and 39,
-so the family drops to 0/4 at ≥40.
-
-Clean side, all 38563 files: 132 flagged at ≥25 (0.34%), 24 at ≥40 (0.06%), and
-2 at ≥60 (0.005%).
+The dev recall cost at ≥25 is 1.5 percentage points (three files). It is
+accepted deliberately: those files scored only from a quoted-string `eval()`
+or a same-name method call, and the clean dev count at ≥25 falls from 99 to
+21. The FP gate in CI is a tripwire on WordPress core, not a substitute for
+this table, and WordPress was part of the tuning corpus, so the gate is not
+an independent sample.
 
 ## Comparison with ClamAV
 
@@ -180,23 +200,42 @@ a shell and missed a `.php` file whose only tag was short, even though the
 scanner reads both. A label rule that depends on `?>` or on the extension does
 not describe the corpus.
 
+## Fresh clean corpus (measured once, never tuned on)
+
+Two official releases that played no part in rule tuning were measured once
+with the 0.4.0 scanner (`scan` at the thresholds below; no rule, weight, or
+threshold was changed afterwards):
+
+| Project | Source | SHA256 of archive | Scanned | ≥25 | ≥40 | ≥60 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nextcloud 30.0.0 | download.nextcloud.com | `18d7a80957bb53e94fb04492f6b5213434dda3e9da12d9f789997687c8564e60` | 21471 | 98 (0.46%) | 1 | 0 |
+| Drupal 11.1.0 | ftp.drupal.org | `1c4e256edcffdea036faff6d6e339efbacbdfabc89d9010dec536ba7a32d53f3` | 15772 | 9 (0.06%) | 0 | 0 |
+
+Nextcloud is noisier at ≥25 than the tuning corpus (0.46% vs 0.08% on dev);
+that is reported as measured. At ≥40 both projects are effectively clean
+(1 of 37243 combined). These trees are not part of the dev/holdout split and
+must not be used to tune the next change without being replaced by a new
+fresh set.
+
 ## False-positive gate in CI
 
 The `fp-gate` job in `.github/workflows/ci.yml` downloads the official
 WordPress 6.8.2 tarball, checks its pinned SHA256, extracts it, and runs
-`tools/fp_gate.py` on the tree with `--max 5`. The limit is not a guess: a run of
-the candidate scanner on that exact tree reported **5 findings at ≥25 in 10,153
-scanned files**. Those five are `wp-includes/Text/Diff/Engine/shell.php` (37),
-two WooCommerce admin classes (35 each), `wp-includes/ID3/getid3.php` (30), and
-`wp-includes/sodium_compat/autoload.php` (30). The job writes the paths to
-`fp.json` and fails when the count rises above five, so a content change that
-makes a clean core tree noisier is caught on every pull request. It runs in
-about a minute and needs no corpus store or signature database.
+`tools/fp_gate.py` on the tree with `--max 3`. The limit is not a guess: a run of
+the candidate scanner on that exact tarball (core only, no added plugins)
+reported **3 finding(s) at ≥25 in 3,183 scanned files**. Those three are
+`wp-includes/Text/Diff/Engine/shell.php` (37), `wp-includes/ID3/getid3.php`
+(30), and `wp-includes/sodium_compat/autoload.php` (30). The job writes the
+paths to `fp.json` and fails when the count rises above three, so a content
+change that makes a clean core tree noisier is caught on every pull request. It
+runs in about a minute and needs no corpus store or signature database. The
+benchmark corpus tree carries four extra plugins and scans more files; it is
+not the tree the gate measures, and the two counts are not interchangeable.
 
 Reproduce the measurement locally:
 
 ```bash
-PYTHONPATH=src python tools/fp_gate.py /path/to/wordpress-6.8.2 --max 5
+PYTHONPATH=src python tools/fp_gate.py /path/to/wordpress-6.8.2 --max 3
 ```
 
 ClamAV is not part of the gate: its database changes independently of the

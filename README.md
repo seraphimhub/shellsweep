@@ -487,12 +487,13 @@ These are stable so the tool can run from cron or CI without parsing output.
 
 ## Benchmarks
 
-Measured on 2026-12-14 with the 0.3.1 tree, seed `20261210`, dev fraction 0.7.
-The version string was raised after the run, so the run itself records 0.3.0; no
-detection rule differs between the two. The run manifest is
-`benchmarks/corpus-manifest-2026-12-14.json`, SHA256
-`909cce6a0795605cf574578606f7c0103f6fdcbf24f796c7715330f639e46d0f`; the full
-report stays outside the repository.
+Measured on 2026-12-14 with the 0.4.0 tree, seed `20261210`, dev fraction 0.7,
+content score unless a table says otherwise. The 0.3.1 run on the same corpus
+and seed is the baseline in the before/after table below. The corpus manifest
+is `benchmarks/corpus-manifest-2026-12-14.json`, SHA256
+`909cce6a0795605cf574578606f7c0103f6fdcbf24f796c7715330f639e46d0f`; it records
+the 0.3.1 run. The full 0.4.0 report stays outside the repository, and
+`tools/check_numbers.py` verifies the figures in this section against it.
 
 The shell corpus holds 1102 samples after dedup: 666 PHP and 436 in other
 languages. 18 of them come from the LandGrey bypass set (8 PHP, 6 ASP, 4 JSP)
@@ -511,62 +512,74 @@ interval is wide; read these numbers as a range, not a point.
 
 | Threshold | Recall | Clean flagged | FP rate |
 | --- | --- | --- | --- |
-| ≥25 (medium) | 77/86 = 89.5% | 33/11752 | 0.28% |
-| ≥40 | 67/86 = 77.9% | 9/11752 | 0.08% |
-| ≥60 (high) | 62/86 = 72.1% | 0/11752 | at most 0.026% |
+| ≥25 (medium) | 77/86 = 89.5% | 9/11752 | 0.08% |
+| ≥40 | 67/86 = 77.9% | 0/11752 | 0.00% |
+| ≥60 (high) | 61/86 = 70.9% | 0/11752 | 0.00% |
 
 At ≥60 no clean file is flagged. For zero events the interval is one-sided:
 0 out of 11752 gives a 95% upper bound of 0.026%.
 
 FP rate is the main measure. It does not depend on how many shells the corpus
 holds; precision does. Here the ratio is 86 shells to 11752 clean files, about
-1:137, so precision at ≥25 is 70.0%. A corpus with a higher share of shells
-gives higher precision at the same FP rate.
+1:137, so precision at ≥25 is 89.53% in the 0.4.0 run. A corpus with a higher
+share of shells gives higher precision at the same FP rate.
+
+Dev, content score: 190/201 = 94.5% at ≥25 with 21/26811 clean flagged
+(0.08%); 181/201 = 90.0% at ≥40 with 0/26811 flagged; and 162/201 = 80.6% at
+≥60 with 0/26811 flagged.
 
 ### All kept samples
 
 | Bucket | Samples | ≥25 | ≥40 | ≥60 |
 | --- | --- | --- | --- | --- |
-| Independent PHP, dev + holdout | 287 | 270 (94.1%) | 250 (87.1%) | 228 (79.4%) |
-| Heuristic-only labels | 371 | 240 (64.7%) | 186 (50.1%) | 132 (35.6%) |
-| Non-PHP, all languages | 426 | 210 (49.3%) | 126 (29.6%) | 80 (18.8%) |
+| Independent PHP, dev + holdout | 287 | 267 (93.0%) | 248 (86.4%) | 223 (77.7%) |
+| Heuristic-only labels | 371 | 234 (63.1%) | 178 (48.0%) | 127 (34.2%) |
+| Non-PHP, all languages | 426 | 210 (49.3%) | 126 (29.6%) | 90 (21.1%) |
 | LandGrey bypass set | 18 | 4 (22.2%) | 3 (16.7%) | 0 |
-| All kept | 1102 | 724 (65.7%) | 565 (51.3%) | 440 (39.9%) |
+| All kept | 1102 | 715 (64.9%) | 555 (50.4%) | 440 (39.9%) |
 
 Heuristic-only labels are circular: the label comes from the same heuristics
 the scanner uses, so that row measures agreement, not detection. The non-PHP
 rules are weaker than the PHP rules. The bypass set has 18 samples from one
 repository, and none of them reach high.
 
-On the clean side, all 38563 files: 132 flagged at ≥25 (0.34%), 24 at ≥40
-(0.06%), and 2 at ≥60 (0.005%).
+On the clean side, all 38563 files: 30 flagged at ≥25 (0.08%), 0 at ≥40, and
+0 at ≥60. Before/after at ≥25, holdout clean flagged went from 33/11752 to
+9/11752 and dev from 99/26811 to 21/26811. Dev recall at ≥25 moved from
+193/201 = 96.0% to 190/201 = 94.5%: three dev shells whose only evidence was a
+quoted-string `eval()` or a same-name method call dropped below the threshold.
+That trade is recorded here because it costs more than one percentage point of
+dev recall, and the false-positive reduction (99 to 21 on dev) is the reason
+for it. Holdout recall at ≥25 did not move.
 
-### Holdout recall by family
+### Holdout misses at ≥25
 
-| Family | ≥25 | ≥40 | ≥60 |
-| --- | --- | --- | --- |
-| b374k | 3/3 | 2/3 | 1/3 |
-| c99 | 21/22 | 21/22 | 20/22 |
-| godzilla | 4/4 | 0/4 | 0/4 |
-| phpspy | 3/3 | 3/3 | 3/3 |
-| r57 | 11/12 | 10/12 | 10/12 |
-| upfile | 30/36 | 26/36 | 24/36 |
-| wso | 5/6 | 5/6 | 4/6 |
-| All without upfile | 47/50 = 94.0% | 41/50 = 82.0% | 38/50 = 76.0% |
-
-Godzilla is detected at ≥25 (4/4), but all four files fall between 25 and 39,
-so the family has 0/4 at ≥40. The upfile label is weak: the family name comes
-from a folder, not from a banner, so its row is reported apart from the total.
+The nine holdout shells below medium in the 0.4.0 run are, by family: upfile 6,
+r57 1, c99 1, and wso 1. The other holdout families are fully recalled at ≥25:
+b374k 3/3, godzilla 4/4, and phpspy 3/3. The upfile label is weak: the family
+name comes from a folder, not from a banner. Without upfile, holdout recall at
+≥25 is 47/50 = 94.0%, unchanged from 0.3.1. Per-family figures at ≥40 and ≥60
+are not published for 0.4.0 because the harness report does not record them;
+only the totals above are claimed.
 
 Context signals cannot be measured on this corpus. The files are downloads,
 with no site around them, so neighbour and deployment-path signals are absent.
 The tables report the content score. The full score with context keeps the same
 holdout recall and flags 28 more clean holdout files at ≥25.
 
-ClamAV 1.4.7 with database 28210 ran on the same 39665 files. It flagged 330
-of 1102 shells (29.9%): 237 of the 658 main PHP shells, 93 of the 436 non-PHP
-shells, and 0 of the 18 bypass samples. It flagged 0 of the 38563 clean files.
-The counts come from `tools/benchmark.py --comparators`, not from a guess.
+ClamAV 1.4.7 with database 28210 ran on the same 39665 files in the 0.3.1
+benchmark (the 0.4.0 run above was made without `--comparators`). It flagged
+330 of 1102 shells (29.9%): 237 of the 658 main PHP shells, 93 of the 436
+non-PHP shells, and 0 of the 18 bypass samples. It flagged 0 of the 38563 clean
+files. The corpus is unchanged, so those counts still describe how much of it
+carries a ClamAV signature; they are not a 0.4.0 measurement.
+
+### Fresh clean projects (not used for tuning)
+
+Two official releases never used to set the rules were measured once with
+0.4.0: Nextcloud 30.0.0 flagged 98 of 21471 scanned files at ≥25 (1 at ≥40, 0
+at ≥60) and Drupal 11.1.0 flagged 9 of 15772 at ≥25 (0 at ≥40 and ≥60). No
+rule was adjusted after seeing those counts; see `docs/BENCHMARK.md`.
 
 ### Before and after the label rules
 

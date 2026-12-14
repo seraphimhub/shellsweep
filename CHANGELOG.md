@@ -15,8 +15,11 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
   in `docs/examples/yara/`.
 - **A false-positive gate in CI.** The `fp-gate` job downloads the official
   WordPress 6.8.2 tarball, checks its pinned hash, and fails when
-  `tools/fp_gate.py` finds more than five files at ≥25. The limit comes from a
-  measured run (5 findings in 10,153 scanned files), not a guess.
+  `tools/fp_gate.py` finds more than three files at ≥25. The limit comes from a
+  measured run on that exact tarball (3 finding(s) in 3,183 scanned files), not
+  a guess. The gate tree is core only; it does not include the extra plugins
+  used in the benchmark corpus, so it is a regression tripwire, not proof that a
+  rule change is clean on every project.
 - **Archive members are inspected without extracting them.** Zip, tar, tar.gz,
   tar.bz2, tar.xz, and single-stream gzip/bzip2/xz files are opened in memory;
   members holding source are scored with the normal rules and reported as
@@ -39,7 +42,10 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
   other 23 were Symfony `.phpt` fixtures that evaluate a fixed string. The CGI
   rule now requires `$ENV`/`%ENV` or `param()`, and `eval()` on a quoted literal
   no longer scores in either the YAML rule or its heuristic twin. The same
-  extensionless set now contributes no finding at ≥25.
+  extensionless set now contributes no finding at ≥25. On the benchmark corpus
+  this costs 1.5 points of dev recall at ≥25 (193/201 to 190/201) while dev
+  clean findings at ≥25 fall from 99 to 21; holdout recall at ≥25 is unchanged
+  (77/86). The trade is deliberate and recorded in docs/BENCHMARK.md.
 - **A method with the same name as a PHP function was reported as execution.**
   `$redis->eval()`, `$host->exec()`, `public function exec()`, and an empty
   `eval()` in an error string no longer match the command-execution rules.

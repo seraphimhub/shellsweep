@@ -359,8 +359,24 @@ def _fetch_once(
         )
 
 
+def _host_port(url: str) -> tuple[str, int]:
+    """Return the effective host and port, ignoring userinfo and default ports."""
+    parsed = urllib.parse.urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    if port is None:
+        port = 443 if parsed.scheme.lower() == "https" else 80
+    return host, port
+
+
 def _same_host(url: str, base: str) -> bool:
-    return urllib.parse.urlsplit(url).netloc.lower() == urllib.parse.urlsplit(base).netloc.lower()
+    # Compare host and port, not the raw netloc: ``user:secret@host`` and an
+    # explicit :80 are the same destination and must not be refused or logged.
+    left, right = _host_port(url), _host_port(base)
+    return bool(left[0]) and left == right
 
 
 class _BlockedRedirect(urllib.error.URLError):
@@ -387,10 +403,10 @@ class _SameHostRedirectHandler(urllib.request.HTTPRedirectHandler):
         newurl: str,
     ) -> urllib.request.Request | None:
         if not _same_host(newurl, req.full_url):
-            # Report the host only. A URL can carry user info or a token in its
-            # query string, and neither belongs in an error message.
-            host = urllib.parse.urlsplit(newurl).netloc
-            raise _BlockedRedirect(f"refusing cross-host redirect to {host}")
+            # Report the host and port only. A URL can carry user info or a
+            # token in its query string, and neither belongs in an error log.
+            host, port = _host_port(newurl)
+            raise _BlockedRedirect(f"refusing cross-host redirect to {host}:{port}")
         return super().redirect_request(req, fp, code, msg, headers, newurl)  # type: ignore[arg-type]
 
 

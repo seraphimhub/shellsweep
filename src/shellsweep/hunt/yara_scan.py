@@ -12,12 +12,14 @@ Meta keys the scanner understands:
 * ``description`` becomes the reason shown in the report;
 * ``author`` and ``reference`` are carried into the JSON signal.
 
-A rule id is ``yara.<file stem>.<rule name>`` so it cannot collide with a
-built-in id. Rule names from different files stay distinct.
+A rule id is ``yara.<file stem>_<short hash>.<rule name>`` so it cannot collide
+with a built-in id, and two files whose stems differ only by punctuation still
+get distinct ids.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -81,7 +83,9 @@ class YaraRuleSet:
                 compiled = yara.compile(filepath=str(path))
             except Exception as exc:  # noqa: BLE001 - yara.Error is not a ValueError
                 raise YaraRuleError(f"{path.name}: invalid YARA rule: {exc}") from exc
-            prefix = re.sub(r"[^A-Za-z0-9_]", "_", path.stem.lower())
+            stem = re.sub(r"[^A-Za-z0-9_]", "_", path.stem.lower())
+            digest = hashlib.sha256(path.name.encode("utf-8")).hexdigest()[:6]
+            prefix = f"{stem}_{digest}"
             meta = {rule.identifier: dict(rule.meta) for rule in compiled}
             groups.append(_Compiled(prefix=prefix, rules=compiled, meta=meta))
         return cls(groups=groups)

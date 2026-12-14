@@ -14,6 +14,8 @@ from shellsweep.exposed.checker import (
     EXTRA_KIND,
     CheckResult,
     PathSpec,
+    _host_port,
+    _same_host,
     collapse_git_findings,
     normalise_target,
 )
@@ -549,6 +551,16 @@ def write_catalogue(tmp_path, path: str, kind: str):
         f"version: 1\npaths:\n  - path: {path}\n    kind: {kind}\n", encoding="utf-8"
     )
     return catalogue
+
+
+def test_same_host_ignores_userinfo_and_default_ports() -> None:
+    # Credentials in a redirect URL must never reach an error message, and an
+    # explicit default port is still the same destination.
+    assert _host_port("http://user:s3cr3t@example.com/x") == ("example.com", 80)
+    assert _same_host("http://user:s3cr3t@example.com:80/x", "http://example.com")
+    assert _same_host("https://example.com/x", "https://example.com:443/")
+    assert not _same_host("https://example.com:8443/x", "https://example.com")
+    assert not _same_host("https://other.example/x", "https://example.com")
 
 
 def test_same_host_redirect_is_followed(server: str, tmp_path) -> None:

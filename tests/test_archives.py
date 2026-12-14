@@ -82,6 +82,34 @@ def test_zip_bomb_is_bounded_by_ratio_and_budget(tmp_path: Path) -> None:
     assert any("ratio" in error for error in inspected.errors)
 
 
+def test_padding_an_archive_does_not_hide_an_early_shell(tmp_path: Path) -> None:
+    """Padding past the member cap truncates; it must not discard the archive."""
+    members = {"shell.php": SHELL.encode()}
+    members.update({f"pad{index}.php": CLEAN.encode() for index in range(801)})
+    archive = tmp_path / "padded.zip"
+    _zip(archive, members)
+
+    inspected = inspect_archive(archive)
+    assert inspected.truncated is True
+    assert any(member.name == "shell.php" for member in inspected.members)
+
+
+def test_gzip_wrapped_tar_keeps_the_container_in_the_name(tmp_path: Path) -> None:
+    import gzip
+
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        data = SHELL.encode()
+        info = tarfile.TarInfo("shell.php")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    archive = tmp_path / "payload.tar.gz"
+    archive.write_bytes(gzip.compress(buffer.getvalue()))
+
+    inspected = inspect_archive(archive)
+    assert any("inner.tar!shell.php" in member.name for member in inspected.members)
+
+
 def test_member_count_is_capped(tmp_path: Path) -> None:
     archive = tmp_path / "many.zip"
     _zip(archive, {f"f{index}.php": CLEAN.encode() for index in range(MAX_MEMBERS + 20)})

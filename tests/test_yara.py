@@ -22,7 +22,8 @@ def test_example_rules_load_and_read_meta() -> None:
     signals = rules.signals(b"<?php system($_GET['c']);\n")
     assert len(signals) == 1
     signal = signals[0]
-    assert signal.rule_id == "yara.example_rules.php_request_exec"
+    assert signal.rule_id.startswith("yara.example_rules_")
+    assert signal.rule_id.endswith(".php_request_exec")
     assert signal.weight == 45  # severity: high
     assert signal.author == "shellsweep examples"
     assert signal.reference.endswith("php-request-exec")
@@ -34,7 +35,7 @@ def test_weight_meta_overrides_severity() -> None:
     rules = YaraRuleSet.from_directory(EXAMPLES)
     signals = rules.signals(b"FilesMan")
     assert len(signals) == 1
-    assert signals[0].rule_id == "yara.example_rules.example_panel_marker"
+    assert signals[0].rule_id.endswith(".example_panel_marker")
     assert signals[0].weight == 30
 
 
@@ -59,7 +60,7 @@ def test_cli_adds_yara_signals(tmp_path: Path, capsys) -> None:
     document = json.loads(capsys.readouterr().out)
     payload = document["payload"] if "payload" in document else document
     ids = {reason["rule_id"] for finding in payload["findings"] for reason in finding["reasons"]}
-    assert "yara.example_rules.example_panel_marker" in ids
+    assert any(rule_id.endswith(".example_panel_marker") for rule_id in ids)
 
 
 def test_cli_rejects_a_missing_rules_directory(tmp_path: Path, capsys) -> None:

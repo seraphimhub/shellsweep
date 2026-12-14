@@ -168,12 +168,11 @@ def _read_zip(
     members: list[ArchiveMember] = []
     try:
         with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-            infos = archive.infolist()
-            if len(infos) > budget.max_members * 4:
-                errors.append("archive declares too many members")
-                budget.truncated = True
-                return members
-            for info in infos:
+            for info in archive.infolist():
+                if budget.count >= budget.max_members:
+                    errors.append("member limit reached; remaining members skipped")
+                    budget.truncated = True
+                    break
                 if info.is_dir():
                     continue
                 name = safe_member_name(info.filename)
@@ -182,6 +181,10 @@ def _read_zip(
                     continue
                 if info.compress_size and info.file_size / info.compress_size > MAX_RATIO:
                     errors.append(f"suspicious compression ratio skipped: {name!r}")
+                    budget.truncated = True
+                    continue
+                if info.file_size > MAX_MEMBER_BYTES:
+                    errors.append(f"oversized member skipped: {name!r}")
                     budget.truncated = True
                     continue
                 try:
@@ -263,7 +266,7 @@ def _read_single(
     if b"ustar" in data[:512] and depth < budget.max_depth:
         found = _read_archive(data, "inner.tar", budget, errors, depth + 1)
         if found is not None:
-            return found
+            return [replace(item, name=f"inner.tar!{item.name}") for item in found]
     name = "stream.php" if _sniff_bytes(data[:512]) == "php" else "stream.txt"
     return _member(name, data, budget, errors, depth)
 
@@ -308,7 +311,10 @@ def inspect_archive(
     if suffix not in ARCHIVE_SUFFIXES:
         return result
     try:
-        payload = path.read_bytes()[: max_bytes + 1]
+        # A bounded read, not read_bytes() followed by a slice: the latter would
+        # still allocate the whole file if it grew after the walker's stat.
+        with path.open("rb") as handle:
+            payload = handle.read(max_bytes + 1)
     except OSError as exc:
         result.errors.append(f"cannot read archive: {type(exc).__name__}")
         return result

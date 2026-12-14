@@ -2,7 +2,7 @@
 
 Notable changes to shellsweep. Format loosely follows Keep a Changelog.
 
-## [0.4.0] - unreleased
+## [0.4.0] - 2026-12-14
 
 ### Added
 
@@ -58,6 +58,29 @@ Notable changes to shellsweep. Format loosely follows Keep a Changelog.
   read-only check into a request to an internal service. Redirects are refused
   before a request is sent; same-host redirects still work. A refused redirect is
   reported in `errors` and never produces a finding.
+
+### Not included
+
+The following items from the 0.4.0 work plan are deliberately absent. They
+would change scores or add surface area that has not been measured on the dev
+split, and this release prefers a smaller, verifiable set of changes.
+
+- **Static PHP deobfuscation** (constant folding, alias resolution, layered
+  decode and rescan). The decoder work needs its own FP measurement on the dev
+  split; shipping it unmeasured would risk both recall and the CI gate.
+- **Deeper dataflow** beyond one intermediate variable, array fields, and
+  helper arguments. The current six-line, one-hop check stays.
+- **Other-language rules for Python, Node, Ruby, and Go** behind a new default
+  extension set. The clean corpus for those languages is not available here, so
+  there is no measured FP rate to justify turning them on. `--ext` can already
+  be used to scan those files with the existing signatures.
+- **Non-PHP recall work and Godzilla coverage.** The non-PHP set still scores
+  low; a content rule tuned without a larger clean non-PHP corpus would risk
+  false positives.
+- **Ecosystem extras**: CI/GitLab templates, `--webhook`, a standalone HTML
+  report, `--header`, `--proxy`, basic/bearer auth, limited crawling, and
+  `README.id.md`. No external delivery is performed by this release.
+- **Quarantine/restore and `.deb`/`.rpm` packages** remain planned, not shipped.
 
 ## [0.3.1] - 2026-12-14
 

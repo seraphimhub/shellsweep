@@ -26,11 +26,12 @@ It is read-only. `hunt` never deletes, quarantines, or rewrites a file, and
 
 ## Project status
 
-0.3.1 is published on PyPI. The version stays in 0.x until the detection rules
-settle, so a minor release can change a score or a rule id. Things you can
-build on do not change inside 0.x: the exit codes, the `confirmed` / `likely` /
-`possible` levels, and the field names of the JSON documents. Output only gains
-fields. Every change is listed in [CHANGELOG.md](CHANGELOG.md).
+0.4.0 is the release candidate under review; 0.3.1 is the version published on
+PyPI. The version stays in 0.x until the detection rules settle, so a minor
+release can change a score or a rule id. Things you can build on do not change
+inside 0.x: the exit codes, the `confirmed` / `likely` / `possible` levels, and
+the field names of the JSON documents. Output only gains fields. Every change is
+listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Why another scanner
 

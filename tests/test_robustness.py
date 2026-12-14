@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 import stat
 import time
 from pathlib import Path
@@ -166,6 +167,31 @@ def test_a_file_that_vanishes_between_walk_and_read_is_skipped(tmp_path: Path) -
 
     missing = tmp_path / "gone.php"
     assert _read_bytes(missing, 1024) is None
+
+
+def test_fuzzed_files_never_crash_the_scan(tmp_path: Path, ruleset: RuleSet) -> None:
+    """Random bytes and mutations of a fixture are data, never instructions."""
+    rng = random.Random(20261214)
+    seed = b"<?php system($_GET['c']);\n" + b"A" * 64
+    targets = [
+        # An empty file is skipped by the walker, so it is not part of the count.
+        b"\x00" * 128,
+        b"\xff" * 128,
+        b"x" * 100_000,
+        b"<?php " + b"eval($" * 500,
+        seed,
+    ]
+    for _ in range(40):
+        mutated = bytearray(seed)
+        for _ in range(rng.randint(1, 8)):
+            position = rng.randrange(len(mutated))
+            mutated[position] = rng.randrange(256)
+        targets.append(bytes(mutated))
+
+    for index, payload in enumerate(targets):
+        (tmp_path / f"f{index}.php").write_bytes(payload)
+    result = scan(tmp_path, ruleset=ruleset, min_score=1)
+    assert result.stats.scanned == len(targets)
 
 
 def test_neutralize_makes_ansi_and_control_characters_visible() -> None:

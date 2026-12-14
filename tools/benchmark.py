@@ -23,11 +23,14 @@ its family. A file that only the scanner's dangerous-call heuristic calls a
 shell is still measured, but in its own bucket, so the circular part of recall
 is visible.
 
-One label rule is applied to every sample before any score is computed: a file
-whose first bytes are an image or archive signature and that holds no complete
-code block for its language is not a shell. A picture in a shell collection is
-still a picture. The rule reads bytes only, so it cannot favour a file the
-scanner happens to catch.
+Two label rules are applied to every sample before any score is computed. A file
+whose extension claims source code is classified by its content, so a
+``.php``-named file that holds classic ASP, JSP, or a Perl script joins the
+non-PHP set. A file whose first bytes are an image or archive signature is a
+shell only when it holds a code block for its language; a full ``<?php`` is a
+block on its own, and a short ``<?`` followed by code counts too. A picture in a
+shell collection is still a picture. Both rules read bytes and names only, so
+they cannot favour a file the scanner happens to catch.
 
 Nothing here executes a sample. Files are read as bytes and decoded with
 errors replaced; the scan itself only ever reads.
@@ -50,7 +53,9 @@ import json
 import random
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -304,8 +309,19 @@ _CONTAINER_MAGIC: tuple[tuple[bytes, str], ...] = (
     (b"\xfd7zXZ\x00", "xz"),
 )
 
+#: A PHP open tag, short form included. The tag must be followed by whitespace or
+#: an ASCII character, so a stray ``<?`` inside binary data does not count.
+#: ``<?xml`` is an XML declaration, not PHP, so it does not count either.
+_SHORT_PHP_TAG = re.compile(r"<\?(?!xml)[\x09\x0a\x0d\x20-\x7e]", re.IGNORECASE)
+
+#: Inside an image or archive, a random ``<?`` is common, so the container rule
+#: asks for a form that starts PHP source: a full tag, an echo tag, or a short
+#: tag followed by whitespace or a variable. The closing ``?>`` is not required.
+_CONTAINER_PHP_BLOCK = re.compile(rb"(?is)<\?php\b|<\?=|<\?[\x09\x0a\x0d\x20$]")
+
+#: A code block for the container rule.
 _COMPLETE_BLOCK: dict[str, re.Pattern[bytes]] = {
-    "php": re.compile(rb"(?is)<\?php.*?\?>"),
+    "php": _CONTAINER_PHP_BLOCK,
     "asp": re.compile(rb"(?is)<%.*?%>"),
     "aspx": re.compile(rb"(?is)<%.*?%>"),
     "jsp": re.compile(rb"(?is)<%.*?%>"),
@@ -331,9 +347,11 @@ def container_kind(path: Path) -> str | None:
 def is_plausible_shell(path: Path, language: str) -> bool:
     """Apply the outcome-blind label rule to one file.
 
-    An image or archive is a shell only when a complete code block for its
-    language follows the header. The rule uses bytes and the declared language
-    only, never a score, so the same file is kept or dropped in every run.
+    An image or archive is a shell only when a code block for its language
+    follows the header. A PHP block starts at ``<?php``, ``<?=`` or a short tag
+    followed by whitespace or a variable; the closing ``?>`` is not required.
+    The rule uses bytes and the declared language only, never a score, so the
+    same file is kept or dropped in every run.
     """
     kind = container_kind(path)
     if kind is None:
@@ -348,12 +366,72 @@ def is_plausible_shell(path: Path, language: str) -> bool:
     return pattern.search(data) is not None
 
 
+#: Directives and APIs that name the language of a file whose extension lies.
+_CONTENT_LANGUAGE_RES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "aspx",
+        re.compile(r"(?i)<%@\s*page\b[^>]*language\s*=\s*[\"']?c#|<%\s*@\s*(?:import|assembly)\b"),
+    ),
+    (
+        "jsp",
+        re.compile(
+            r"(?i)runtime\s*\.\s*getruntime|processbuilder|request\.getparameter"
+            r"|\bimport\s+java|language\s*=\s*[\"']?java"
+        ),
+    ),
+    (
+        "asp",
+        re.compile(
+            r"(?i)<%@\s*language\s*=\s*[\"']?(?:vbscript|jscript)"
+            r"|\bcreateobject\s*\(|response\.write"
+            r"|request\.(?:form|querystring|servervariables)"
+        ),
+    ),
+)
+
+
+def content_language(text: str) -> str | None:
+    """Return the language the content itself names, or None.
+
+    Only a block, a directive, or an interpreter line counts, so a file renamed
+    with the wrong extension is classified by what it holds. The check reads
+    text, never a score.
+    """
+    head = text[:16384]
+    if _SHORT_PHP_TAG.search(head):
+        return "php"
+    lowered = head.lower()
+    if lowered.startswith("#!"):
+        first = lowered.splitlines()[0]
+        for name in ("python", "perl", "ruby"):
+            if name in first:
+                return name
+        return "shell"
+    if "<cf" in lowered:
+        return "cfm"
+    for language, pattern in _CONTENT_LANGUAGE_RES:
+        if pattern.search(head):
+            return language
+    if "<%" in head and "%>" in head:
+        return "asp"
+    return None
+
+
 def detect_language(relative: str, text: str, subgroup: str) -> str:
-    """Return the language of a file, from its extension, folder, or header."""
+    """Return the language of a file, from its extension, folder, or content.
+
+    A source extension is a claim, not proof: when a file named ``.php`` holds
+    another language, the content wins and the sample joins the non-PHP set.
+    For an extension that makes no source claim, or no extension at all, a
+    header or content marker still names the language.
+    """
     name = Path(relative).name.lower()
     suffix = Walker._suffix(name)
     if suffix in SUFFIX_LANGUAGE:
-        return SUFFIX_LANGUAGE[suffix]
+        declared = SUFFIX_LANGUAGE[suffix]
+        if declared == "php":
+            return content_language(text) or "php"
+        return declared
     if subgroup in SUBGROUP_LANGUAGE:
         return SUBGROUP_LANGUAGE[subgroup]
     head = text[:512].lower()
@@ -393,7 +471,8 @@ def looks_like_code(text: str, language: str, polyglot: bool = False) -> bool:
     if "\x00" in text and not polyglot:
         return False
     if language == "php":
-        if "<?php" in text[:16384].lower() or "<?=" in text[:16384].lower():
+        head = text[:16384]
+        if _SHORT_PHP_TAG.search(head):
             return True
         return heur.looks_like_php(text)
     head = text[:512].lower()
@@ -830,7 +909,7 @@ def run(args: argparse.Namespace) -> dict[str, object]:
         "misses": {name: misses(*pair) for name, pair in splits.items()},
     }
     if args.comparators:
-        document["comparators"] = probe_comparators()
+        document["comparators"] = probe_comparators(shells, clean)
     if args.wordpress:
         _log("checking the WordPress tree against the published core checksums")
         document["wordpress"] = wordpress_checks(Path(args.wordpress).resolve(), clean)
@@ -864,13 +943,75 @@ def misses(shells: list[Sample], clean: list[Sample]) -> dict[str, object]:
     }
 
 
-def probe_comparators() -> dict[str, object]:
-    """Report which comparison scanners are installed, and skip the rest.
+#: Places ClamAV keeps its signature database by default.
+_CLAM_DB_DIRS = ("/var/lib/clamav", "/usr/local/share/clamav", "/opt/homebrew/var/lib/clamav")
 
-    No number is invented for a tool that is missing. When a tool is present
-    but this harness has no recipe for it yet, the entry says so instead of
-    guessing. ClamAV is the only one with a recipe; it is not installed in the
-    environment this was written in, so treat that path as unexercised.
+
+def clam_database() -> Path | None:
+    """Return a ClamAV database folder that holds signatures, or None."""
+    for name in _CLAM_DB_DIRS:
+        directory = Path(name)
+        try:
+            if any(directory.glob("*.cvd")) or any(directory.glob("*.cld")):
+                return directory
+        except OSError:
+            continue
+    return None
+
+
+def run_clamscan(paths: list[Path], database: Path) -> dict[str, object]:
+    """Scan every path with ClamAV and report what it calls malicious.
+
+    The scan uses the same file size limit as the harness and reads the file
+    list from a temporary file, because the corpus paths hold spaces and
+    non-ASCII characters. No number is invented: a file counts only when
+    clamscan prints ``FOUND`` for it.
+    """
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as handle:
+        for path in paths:
+            handle.write(f"{path}\n")
+        list_path = Path(handle.name)
+    try:
+        proc = subprocess.run(
+            [
+                "clamscan",
+                f"--file-list={list_path}",
+                f"--database={database}",
+                "--no-summary",
+                "--infected",
+                "--max-filesize=2M",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        list_path.unlink(missing_ok=True)
+    version = subprocess.run(
+        ["clamscan", "--version"], capture_output=True, text=True, check=False
+    ).stdout.strip()
+    detected: set[str] = set()
+    for line in proc.stdout.splitlines():
+        if line.endswith(" FOUND"):
+            detected.add(line[: -len(" FOUND")].rsplit(": ", 1)[0])
+    errors = sum(1 for line in proc.stderr.splitlines() if "ERROR" in line)
+    return {
+        "status": "ran",
+        "version": version,
+        "database": str(database),
+        "scanned": len(paths),
+        "detected": len(detected),
+        "errors": errors,
+        "detected_paths": sorted(detected),
+    }
+
+
+def probe_comparators(shells: list[Sample], clean: list[Sample]) -> dict[str, object]:
+    """Compare with other scanners when they are installed and ready.
+
+    ClamAV runs on the corpus only when its binary and signature database are
+    both present. A missing tool, or one this harness has no recipe for, is
+    marked ``skipped`` with the reason; no number is invented for it.
     """
     tools = {"clamscan": "clamscan", "maldet": "maldet", "yara": "yara"}
     report: dict[str, object] = {"available": {}, "notes": {}}
@@ -884,10 +1025,39 @@ def probe_comparators() -> dict[str, object]:
             notes[key] = "not installed; skipped"
             continue
         available[key] = found
-        if key == "clamscan":
-            notes[key] = "installed; run with --clamscan-dir to compare, not yet wired"
-        else:
+        if key != "clamscan":
             notes[key] = "installed; no corpus recipe in this harness yet, skipped"
+            continue
+        database = clam_database()
+        if database is None:
+            notes[key] = "installed but no signature database; skipped"
+            continue
+        _log(f"scanning {len(shells) + len(clean)} files with ClamAV")
+        result = run_clamscan([s.path for s in shells + clean], database)
+        detected = set(result.pop("detected_paths"))
+        report["clamscan"] = {
+            **result,
+            "shells": {
+                "scanned": len(shells),
+                "detected": sum(1 for s in shells if str(s.path) in detected),
+            },
+            "clean": {
+                "scanned": len(clean),
+                "flagged": sum(1 for s in clean if str(s.path) in detected),
+            },
+            "by_set": {
+                name: {
+                    "scanned": len(group),
+                    "detected": sum(1 for s in group if str(s.path) in detected),
+                }
+                for name, group in (
+                    ("main_php", [s for s in shells if not s.evasion and s.language == "php"]),
+                    ("non_php", [s for s in shells if s.language != "php"]),
+                    ("evasion", [s for s in shells if s.evasion]),
+                )
+            },
+        }
+        notes[key] = "ran on the corpus"
     return report
 
 

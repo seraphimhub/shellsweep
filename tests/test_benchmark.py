@@ -34,6 +34,23 @@ def test_detect_language_uses_extension_folder_header_and_polyglot() -> None:
     assert benchmark.detect_language("misc/notes.txt", "just prose", "misc") == "unknown"
 
 
+def test_detect_language_lets_content_override_a_php_extension() -> None:
+    asp = "<% CreateObject('WScript.Shell') %>"
+    assert benchmark.detect_language("php/shell.php", asp, "php") == "asp"
+    assert benchmark.detect_language("php/shell.php", "<%@ LANGUAGE = VBScript %>", "php") == "asp"
+    assert benchmark.detect_language("php/shell.php", '<%@ Page Language="C#" %>', "php") == "aspx"
+    assert benchmark.detect_language("php/shell.php", '<%@ page language="java" %>', "php") == "jsp"
+    assert benchmark.detect_language("php/shell.php", "#!/usr/bin/perl\nprint 1;", "php") == "perl"
+    assert benchmark.detect_language("php/shell.php", "<?$d='x';", "php") == "php"
+
+
+def test_looks_like_code_accepts_a_short_php_tag_but_not_xml() -> None:
+    assert benchmark.looks_like_code("<?$d='x';", "php")
+    assert benchmark.looks_like_code("<? echo 1;", "php")
+    assert benchmark.looks_like_code("<?xml version='1.0'?>", "php") is False
+    assert benchmark.looks_like_code("plain prose", "php") is False
+
+
 def test_detect_family_reports_where_the_label_came_from() -> None:
     assert benchmark.detect_family("misc/a.php", "// b374k shell") == ("b374k", "banner")
     assert benchmark.detect_family("c99/shell.php", "plain") == ("c99", "path")
@@ -129,7 +146,7 @@ def test_is_scannable_sniffs_an_extensionless_php_file(tmp_path: Path) -> None:
 
 def test_is_plausible_shell_rejects_images_without_a_code_block(tmp_path: Path) -> None:
     jpeg = tmp_path / "r57.jpg"
-    jpeg.write_bytes(b"\xff\xd8\xff<?php system($_GET['c']);")
+    jpeg.write_bytes(b"\xff\xd8\xff\x00binary image data")
     assert not benchmark.is_plausible_shell(jpeg, "php")
 
     gif_asp = tmp_path / "shell.asp"
@@ -140,27 +157,66 @@ def test_is_plausible_shell_rejects_images_without_a_code_block(tmp_path: Path) 
     png_php.write_bytes(b"\x89PNG\r\n\x1a\n<?php echo 1; ?>")
     assert benchmark.is_plausible_shell(png_php, "php")
 
+    short_tag = tmp_path / "short.png"
+    short_tag.write_bytes(b"\x89PNG\r\n\x1a\n<?$d='x';")
+    assert benchmark.is_plausible_shell(short_tag, "php")
 
-def test_collect_shells_drops_a_container_without_a_code_block(tmp_path: Path) -> None:
+    xml = tmp_path / "doc.png"
+    xml.write_bytes(b"\x89PNG\r\n\x1a\n<?xml version='1.0'?>")
+    assert not benchmark.is_plausible_shell(xml, "php")
+
+    noise = tmp_path / "noise.png"
+    noise.write_bytes(b"\x89PNG\r\n\x1a\n<?a\x1d\xf6\xaf\xaa")
+    assert not benchmark.is_plausible_shell(noise, "php")
+
+
+def test_collect_shells_does_not_label_a_bare_image_as_a_shell(tmp_path: Path) -> None:
     root = tmp_path / "repo-a"
     folder = root / "php"
     folder.mkdir(parents=True)
-    (folder / "r57.jpg").write_bytes(b"\xff\xd8\xff<?php system($_GET['c']);")
+    (folder / "r57.jpg").write_bytes(b"\xff\xd8\xff\x00binary image data")
     (folder / "shell.php").write_text(SHELL, encoding="utf-8")
+
+    samples, dropped, _ = benchmark.collect_shells([root])
+
+    assert [sample.relative for sample in samples] == ["php/shell.php"]
+    assert dropped["not code"] == 1
+
+
+def test_collect_shells_rejects_a_container_without_a_complete_block(tmp_path: Path) -> None:
+    root = tmp_path / "repo-a"
+    folder = root / "php"
+    folder.mkdir(parents=True)
+    (folder / "shell.asp").write_bytes(b'GIF89a\n<% eval request("ice")')
 
     samples, dropped, stats = benchmark.collect_shells([root])
 
-    assert [sample.relative for sample in samples] == ["php/shell.php"]
+    assert samples == []
     assert dropped["container without a code block"] == 1
     assert stats.rejected_labels == [
         {
             "repo": "repo-a",
-            "relative": "php/r57.jpg",
-            "magic": "jpeg",
-            "language": "php",
-            "reason": "jpeg header without a complete php code block",
+            "relative": "php/shell.asp",
+            "magic": "gif",
+            "language": "asp",
+            "reason": "gif header without a complete asp code block",
         }
     ]
+
+
+def test_collect_shells_classifies_a_php_named_file_by_its_content(tmp_path: Path) -> None:
+    root = tmp_path / "repo-a"
+    folder = root / "php"
+    folder.mkdir(parents=True)
+    (folder / "aspydrv.php").write_text('<% CreateObject("WScript.Shell") %>', encoding="utf-8")
+    (folder / "hiddens.php").write_text("<?$d='x';eval($d);", encoding="utf-8")
+
+    samples, dropped, _ = benchmark.collect_shells([root])
+    by_name = {sample.relative: sample for sample in samples}
+
+    assert by_name["php/aspydrv.php"].language == "asp"
+    assert by_name["php/hiddens.php"].language == "php"
+    assert dropped["not code"] == 0
 
 
 def test_score_samples_scans_an_extensionless_php_file(tmp_path: Path) -> None:
